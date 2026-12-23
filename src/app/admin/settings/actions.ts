@@ -56,5 +56,5 @@ export async function addStaff(form: FormData) {
 
   await audit(db, profile, "staff.add", "profile", profileId, { email, role });
   revalidatePath(HREF);
-  backTo(HREF, { notice: `Added ${email}. Now create their login in Supabase Authentication with the same email.` });
+  backTo(HREF, { notice: `Added ${email}. They can sign in with Google using this email now.` });
 }

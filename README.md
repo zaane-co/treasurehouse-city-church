@@ -18,9 +18,11 @@ row level security on with no policies, so they are only reachable from the serv
 role key. Every admin page and action checks the signed-in person first (`src/lib/auth.ts`) and then
 their role (`src/lib/permissions.ts`). Nothing in this repo changes the database structure.
 
-Signing in: staff sign in with Supabase Auth. The email must match a row in `profiles` that has a staff
-role in `user_roles`. To add someone, use Settings (adds the profile and role), then create their login
-under Authentication in Supabase with the same email.
+Signing in: staff sign in with Supabase Auth, by Google or by email and password, and can reset a
+forgotten password by email. The email must match a row in `profiles` that has a staff role in
+`user_roles`. To add someone, use Settings (adds the profile and role); they can then use Google
+straight away. Google, the reset email and sending through Resend need setting up in Supabase first:
+see `docs/AUTH_SETUP.md`.
 
 Roles: super_admin, pastor, administrator, finance_officer, member (members have no dashboard access).
 

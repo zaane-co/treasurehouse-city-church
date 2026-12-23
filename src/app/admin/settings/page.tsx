@@ -71,8 +71,9 @@ export default async function SettingsPage({
             <SubmitButton>Add</SubmitButton>
           </form>
           <p className="mt-4 text-sm text-muted">
-            This gives the email a role. They also need a login: create the same email under Authentication in
-            Supabase, then they can sign in here.
+            This gives the email a role. They can then use Continue with Google with that email. For email
+            and password, create the same email under Authentication in Supabase, then they choose their own
+            password with Forgot password.
           </p>
         </Card>
       </div>
