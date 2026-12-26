@@ -46,6 +46,7 @@ describe("toDevotionalView", () => {
     exhortation: "One.\n\nTwo.",
     prayer_point: "Lord, renew me.",
     further_reading: null,
+    audio_url: null,
   };
 
   it("maps the columns to what the screens show", () => {
@@ -58,7 +59,13 @@ describe("toDevotionalView", () => {
       body: "One.\n\nTwo.",
       prayer: "Lord, renew me.",
       furtherReading: undefined,
+      audioUrl: undefined,
     });
+  });
+
+  it("passes on the voice file once there is one", () => {
+    expect(toDevotionalView({ ...row, audio_url: "https://files.test/a.mp3" }).audioUrl).toBe("https://files.test/a.mp3");
+    expect(toDevotionalView({ ...row, audio_url: null }).audioUrl).toBeUndefined();
   });
 
   it("leaves out a verse that has no text or no reference", () => {

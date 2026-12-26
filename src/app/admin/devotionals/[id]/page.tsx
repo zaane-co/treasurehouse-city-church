@@ -46,7 +46,7 @@ export default async function DevotionalPage({
   const { data: d } = await db
     .from("devotionals")
     .select(
-      "id, devotional_date, status, topic, memory_verse_ref, memory_verse_text, bible_reading, exhortation, prayer_point, further_reading, review_note, approved_at, updated_at, from_library, library_id, writer:profiles!created_by_profile_id(full_name), approver:profiles!approved_by_profile_id(full_name)",
+      "id, devotional_date, status, topic, memory_verse_ref, memory_verse_text, bible_reading, exhortation, prayer_point, further_reading, review_note, approved_at, updated_at, audio_url, from_library, library_id, writer:profiles!created_by_profile_id(full_name), approver:profiles!approved_by_profile_id(full_name)",
     )
     .eq("id", id)
     .eq("organization_id", profile.organizationId)
@@ -115,6 +115,19 @@ export default async function DevotionalPage({
           furtherReading: d.further_reading ?? "",
         }}
       />
+
+      {status === "approved" && date && (
+        <Card title="Read aloud" className="mt-6">
+          {d.audio_url && (
+            <audio controls preload="none" src={d.audio_url} className="mb-3 w-full" aria-label="The devotional read aloud" />
+          )}
+          <p className="text-sm text-muted">
+            {d.audio_url
+              ? "This is what members hear when they press Listen. Changing the words makes a new reading."
+              : "There is no voice reading for these words yet. Until there is, members hear their device's own voice."}
+          </p>
+        </Card>
+      )}
 
       {canApprove && status !== "draft" && (
         <Card

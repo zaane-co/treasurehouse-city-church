@@ -1,4 +1,4 @@
-// The jobs worker's logic (roadmap 0.16, 0.17), kept free of Deno APIs so the unit tests can run
+// The jobs worker's logic (roadmap 0.16, 0.17, 1.6), kept free of Deno APIs so the unit tests can run
 // it. index.ts is the Edge Function around it. Web Push uses only WebCrypto, which Deno and Node
 // both have: VAPID (RFC 8292) signs who we are, and RFC 8291 encrypts each message for one device.
 
@@ -14,7 +14,15 @@ export type Job = {
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 export type Db = { rpc: <T = unknown>(fn: string, args?: Record<string, unknown>) => PromiseLike<RpcResult<T>> };
 export type Vapid = { publicKey: string; privateKey: string; subject: string };
-export type Context = { db: Db; vapid?: Vapid; fetch: typeof fetch };
+/** An Azure Speech resource and the voice that reads, such as en-NG-AbeoNeural. */
+export type Voice = { key: string; region: string; name: string };
+/** The public bucket. */
+export type Storage = {
+  publicUrl: string;
+  put: (key: string, body: Uint8Array<ArrayBuffer>, type: string) => Promise<void>;
+  remove: (key: string) => Promise<void>;
+};
+export type Context = { db: Db; vapid?: Vapid; voice?: Voice; storage?: Storage; fetch: typeof fetch };
 
 /** Thrown by a handler when trying again can't help (bad payload): the job fails at once. */
 export class PermanentError extends Error {}
@@ -152,6 +160,135 @@ async function eachLimited<T>(items: T[], limit: number, fn: (item: T) => Promis
   await Promise.all(lanes);
 }
 
+// Reading aloud (1.6) ----------------------------------------------------------------------------
+type Words = {
+  skip?: string;
+  organization_id: string;
+  title: string;
+  verse: string;
+  reference: string;
+  body: string;
+  prayer: string;
+  /** A fingerprint of the words, so a voice isn't saved for words that changed meanwhile. */
+  words: string;
+  audio_key: string | null;
+  ready: boolean;
+};
+
+// 96 kbps: at lower rates the MP3 itself can add a metallic edge. About 0.7 MB a minute.
+const VOICE_FORMAT = "audio-24khz-96kbitrate-mono-mp3";
+/** One MP3 frame of that format, in bytes: 72 x bit rate / sample rate. */
+const FRAME = 288;
+
+/** "1 Peter 5:7-8" as it is said: "First Peter chapter 5, verses 7 to 8". */
+export function sayReference(reference: string) {
+  return reference
+    .replace(/(^|[;,]\s*)([123])\s+(?=[A-Z])/g, (_, before, n) => `${before}${["First", "Second", "Third"][n - 1]} `)
+    .replace(/(\d+):(\d+)(?:\s*[-–—]\s*(?:(\d+):)?(\d+))?/g, (_, chapter, verse, toChapter, to) =>
+      toChapter
+        ? `chapter ${chapter}, verse ${verse}, to chapter ${toChapter}, verse ${to}`
+        : to
+          ? `chapter ${chapter}, verses ${verse} to ${to}`
+          : `chapter ${chapter}, verse ${verse}`,
+    );
+}
+
+/** The devotional as paragraphs, in the order they are read. */
+export function voiceParagraphs(d: Pick<Words, "title" | "verse" | "reference" | "body" | "prayer">) {
+  return [d.title, d.verse, sayReference(d.reference), d.body, "Prayer", d.prayer]
+    .flatMap((t) => (t ?? "").replace(/\r\n?/g, "\n").split(/\n\s*\n/))
+    .map((p) => p.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}
+
+/**
+ * Groups paragraphs into requests of at most `max` characters. Azure cuts one request off at 10
+ * minutes of sound, about 8,000 characters. A longer paragraph is split between sentences.
+ */
+export function voiceParts(paragraphs: string[], max = 5000): string[][] {
+  const parts: string[][] = [];
+  let size = max;
+  for (const paragraph of paragraphs) {
+    const pieces = paragraph.length <= max ? [paragraph] : splitLong(paragraph, max);
+    for (const piece of pieces) {
+      if (size + piece.length > max) {
+        parts.push([]);
+        size = 0;
+      }
+      parts[parts.length - 1].push(piece);
+      size += piece.length;
+    }
+  }
+  return parts;
+}
+
+function splitLong(paragraph: string, max: number) {
+  const pieces: string[] = [];
+  let rest = paragraph;
+  while (rest.length > max) {
+    const head = rest.slice(0, max);
+    const sentence = Math.max(head.lastIndexOf(". "), head.lastIndexOf("? "), head.lastIndexOf("! ")) + 1;
+    const cut = sentence || head.lastIndexOf(" ") + 1 || max;
+    pieces.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) pieces.push(rest);
+  return pieces;
+}
+
+const escapeXml = (t: string) =>
+  t
+    // Characters XML doesn't allow, which can come along with pasted text.
+    .replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+
+async function speak(paragraphs: string[], voice: Voice, ctx: Context): Promise<Uint8Array> {
+  const lang = voice.name.split("-").slice(0, 2).join("-");
+  const body = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${lang}"><voice name="${escapeXml(voice.name)}">${paragraphs
+    .map((p) => `<p>${escapeXml(p)}</p>`)
+    .join("")}</voice></speak>`;
+  const res = await ctx.fetch(`https://${voice.region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+    method: "POST",
+    headers: {
+      "Ocp-Apim-Subscription-Key": voice.key,
+      "Content-Type": "application/ssml+xml",
+      "X-Microsoft-OutputFormat": VOICE_FORMAT,
+      "User-Agent": "jobs-worker",
+    },
+    body,
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!res.ok) {
+    // Busy, over the quota or a fault on their side: worth another try. A wrong key or region isn't.
+    const Failure = res.status === 429 || res.status >= 500 ? Error : PermanentError;
+    throw new Failure(`Azure Speech answered ${res.status}`);
+  }
+  const mp3 = new Uint8Array(await res.arrayBuffer());
+  if (!mp3.length) throw new Error("Azure Speech sent no sound");
+  return mp3;
+}
+
+/**
+ * Puts MP3 pieces one after another. An encoder may start a piece with a silent frame that states
+ * the piece's length ("Xing" or "Info"); a player would then stop after the first piece, so those go.
+ */
+export function joinMp3(pieces: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const parts = pieces.length < 2 ? pieces : pieces.map((p) => {
+    const tag = String.fromCharCode(...p.subarray(13, 17));
+    return tag === "Xing" || tag === "Info" ? p.subarray(FRAME) : p;
+  });
+  return concat(...parts);
+}
+
+async function fingerprint(value: string) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", text.encode(value)));
+  return Array.from(digest.subarray(0, 6), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 type Prepared = { skip?: string; title: string; body: string; url: string; tag: string; pushes: Device[] };
 
 // Handlers --------------------------------------------------------------------------------------
@@ -217,6 +354,39 @@ export const handlers: Record<string, Handler> = {
     if (again > 0) throw new Error("some devices will be tried again");
     return { devices: prep.pushes.length, sent };
   },
+
+  // One devotional read aloud by an Azure voice and stored as an MP3 (1.6). The file's name comes
+  // from the words and the voice, so running it again for the same words doesn't pay for them twice.
+  "devotional.voice": async (job, ctx) => {
+    const id = job.payload.devotional_id;
+    if (typeof id !== "string") throw new PermanentError("no devotional_id");
+    const { voice, storage } = ctx;
+    if (!voice || !storage) return { skipped: "the voice service is not set up" };
+    const { data: d, error } = await ctx.db.rpc<Words>("prepare_devotional_voice", { p_devotional_id: id });
+    if (error || !d) throw new Error(error?.message ?? "prepare_devotional_voice gave nothing");
+    if (d.skip) return { skipped: d.skip };
+
+    const parts = voiceParts(voiceParagraphs(d));
+    const name = await fingerprint([VOICE_FORMAT, voice.name, ...parts.flat()].join("\n"));
+    const key = `public/${d.organization_id}/devotional_voice/${id}-${name}.mp3`;
+    const made = key !== d.audio_key;
+    if (!made && d.ready) return { skipped: "already read by this voice" };
+    if (made) {
+      const mp3 = joinMp3(await Promise.all(parts.map((part) => speak(part, voice, ctx))));
+      await storage.put(key, mp3, "audio/mpeg");
+    }
+
+    const { data: saved, error: saveError } = await ctx.db.rpc<{ saved: boolean; audio_key: string | null }>(
+      "save_devotional_voice",
+      { p_devotional_id: id, p_words: d.words, p_key: key, p_url: `${storage.publicUrl}/${key}` },
+    );
+    if (saveError || !saved) throw new Error(saveError?.message ?? "save_devotional_voice gave nothing");
+    // Keep the file the devotional points at, and remove the other one.
+    const unused = saved.saved ? saved.audio_key : key;
+    const kept = saved.saved ? key : saved.audio_key;
+    if (unused && unused !== kept) await storage.remove(unused).catch(() => {});
+    return saved.saved ? { made, characters: parts.flat().join("").length } : { skipped: "changed while it was being read" };
+  },
 };
 
 /** Compares secrets in constant time, so the response time says nothing about the secret. */
@@ -242,6 +412,8 @@ export async function runDueJobs(
     registry = handlers,
     now = () => Date.now(),
     vapid,
+    voice,
+    storage,
     fetch: fetchFn = fetch,
   }: {
     budgetMs?: number;
@@ -250,10 +422,12 @@ export async function runDueJobs(
     registry?: Record<string, Handler>;
     now?: () => number;
     vapid?: Vapid;
+    voice?: Voice;
+    storage?: Storage;
     fetch?: typeof fetch;
   } = {},
 ) {
-  const ctx: Context = { db, vapid, fetch: fetchFn };
+  const ctx: Context = { db, vapid, voice, storage, fetch: fetchFn };
   const started = now();
   const summary = { done: 0, retried: 0, failed: 0 };
   while (now() - started < budgetMs) {
