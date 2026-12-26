@@ -12,7 +12,7 @@ can be a member and staff with one login.
 | `/admin/login` | **Staff** sign-in ("Staff only" badge): email and password, Google, "Forgot password?" |
 | `/login` | **Member** sign-in: the same three, and it lands on `/app` |
 | `/signup` | **Member** sign-up: name, email and password with the Turnstile check, or Google. There is no staff sign-up: staff accounts are made only by a Super Admin in Settings |
-| `/app` | The member app. The first visit links the login to its member record, or puts it in the staff Link requests queue (`/admin/link-requests`) |
+| `/app` | The member app. The first visit links the login to its member record, or makes a new one |
 | `/forgot-password` | Sends the reset link. `?for=staff` keeps staff on the staff side |
 | `/reset-password` | Choose a new password, then sign in again on the page they came from |
 | `/auth/staff/callback` | Google returns staff here; signs out anyone without a staff role |
@@ -106,9 +106,10 @@ until the email is confirmed, the person can't open the dashboard.
 
 **Member page:** any account with a login can sign in and reach `/app`. On the first visit the
 database matches the login's confirmed email against `members.email`: exactly one unclaimed match
-links straight away; no match, or several, waits in the staff **Link requests** queue
-(`/admin/link-requests`), where pastors and administrators link it to the right record or decline.
-Until it is linked, the member sees only their own profile.
+links straight away; several matches link to the one with the same name; otherwise a new member
+record (a visitor) is made in the church marked for sign-ups and linked. Nobody waits for staff
+(the Link requests queue was removed on 2026-12-26). Possible duplicates are noted in the audit log
+(`member.self_signup`, `possible_duplicates`).
 
 - **Google:** add the person in Settings, then they choose "Continue with Google" with that email.
   Leave "Allow new users to sign up" on in Supabase (Authentication > Sign In / Providers) so

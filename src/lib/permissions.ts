@@ -58,7 +58,6 @@ export const adminNav: AdminNavItem[] = [
   { label: "Overview", href: "/admin", icon: "overview", roles: staffRoles },
   { label: "Members", href: "/admin/members", group: "People", icon: "members", roles: ["super_admin", "pastor", "administrator"] },
   { label: "Forms", href: "/admin/forms", group: "People", icon: "forms", roles: ["super_admin", "pastor", "administrator"] },
-  { label: "Link requests", href: "/admin/link-requests", group: "People", icon: "followup", roles: ["super_admin", "pastor", "administrator"] },
   { label: "Groups", href: "/admin/groups", group: "People", icon: "departments", roles: ["super_admin", "pastor", "administrator"] },
   { label: "Attendance & Services", href: "/admin/attendance", group: "Church life", icon: "attendance", roles: ["super_admin", "pastor", "administrator"] },
   { label: "Events", href: "/admin/events", group: "Church life", icon: "events", roles: ["super_admin", "pastor", "administrator"] },

@@ -1,15 +1,15 @@
 /**
  * Where a login stands with its church member record, from public.claim_member_record()
- * (supabase/migrations/20261226100200_account_linking.sql).
+ * (supabase/migrations/20261226102000_remove_link_requests.sql).
  * - linked: the login is tied to a member record
- * - pending: not linked yet (no longer expected: sign-ups are linked or given a new record)
+ * - pending: not linked yet, because no church is marked for sign-ups; the next visit tries again
  * - unconfirmed: the email isn't confirmed yet, so nothing links
  * - signed_out: no session
  * - unavailable: the check itself failed; the app keeps working and tries again next load
  */
 export type LinkStatus =
   | { status: "linked"; memberId: string }
-  | { status: "pending"; requestId: string }
+  | { status: "pending" }
   | { status: "unconfirmed" }
   | { status: "signed_out" }
   | { status: "unavailable" };
@@ -22,9 +22,7 @@ export function parseClaim(data: unknown, error: unknown): LinkStatus {
     case "linked":
       return typeof d.member_id === "string" && d.member_id ? { status: "linked", memberId: d.member_id } : { status: "unavailable" };
     case "pending":
-      return typeof d.request_id === "string" && d.request_id
-        ? { status: "pending", requestId: d.request_id }
-        : { status: "unavailable" };
+      return { status: "pending" };
     case "unconfirmed":
       return { status: "unconfirmed" };
     case "signed_out":

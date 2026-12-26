@@ -40,7 +40,14 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone()
     url.pathname = loginFor
     url.search = ''
-    return NextResponse.redirect(url)
+    // A session this browser held was refused (revoked, signed out everywhere, or ended): the
+    // sign-in page then clears what this phone kept for offline use (roadmap 1.1, P18).
+    // (A refused session shows as "no session" too, so the cookie it came in is what tells them apart.)
+    if (hasSessionCookie(request)) url.searchParams.set('ended', '1')
+    const redirect = NextResponse.redirect(url)
+    // Keep what the client did to the cookies (it removes a refused session's).
+    for (const cookie of supabaseResponse.cookies.getAll()) redirect.cookies.set(cookie)
+    return redirect
   }
 
   // Devices (roadmap 0.13): note this browser in `devices`, at most once every 15 minutes, so
@@ -65,6 +72,9 @@ export async function updateSession(request: NextRequest) {
 }
 
 const DEVICE_COOKIE = 'thcc_device_seen'
+
+const hasSessionCookie = (request: NextRequest) =>
+  request.cookies.getAll().some((c) => /^sb-.+-auth-token(\.\d+)?$/.test(c.name))
 
 /** Staff areas send people to the staff sign-in, the member app to the member sign-in. */
 export function signInPageFor(pathname: string): string | null {

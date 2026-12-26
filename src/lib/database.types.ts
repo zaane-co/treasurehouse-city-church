@@ -15,6 +15,73 @@ export type Database = {
   }
   public: {
     Tables: {
+      analytics_archives: {
+        Row: {
+          archived_at: string
+          bytes: number
+          day: string
+          events: number
+          first_id: number
+          id: number
+          last_id: number
+          object_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string
+          bytes: number
+          day: string
+          events: number
+          first_id: number
+          id?: never
+          last_id: number
+          object_key: string
+        }
+        Update: {
+          archived_at?: string
+          bytes?: number
+          day?: string
+          events?: number
+          first_id?: number
+          id?: never
+          last_id?: number
+          object_key?: string
+        }
+        Relationships: []
+      }
+      analytics_daily: {
+        Row: {
+          day: string
+          event: string
+          events: number
+          organization_id: string
+          people: number
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          event: string
+          events: number
+          organization_id: string
+          people: number
+        }
+        Update: {
+          day?: string
+          event?: string
+          events?: number
+          organization_id?: string
+          people?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analytics_daily_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       analytics_events: {
         Row: {
           event: string
@@ -64,6 +131,22 @@ export type Database = {
           },
         ]
       }
+      analytics_rollup_state: {
+        Row: {
+          id: boolean
+          rolled_through: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          rolled_through: string
+        }
+        Update: {
+          id?: boolean
+          rolled_through?: string
+        }
+        Relationships: []
+      }
       announcements: {
         Row: {
           audience_reference_id: string | null
@@ -74,6 +157,8 @@ export type Database = {
           created_by_profile_id: string | null
           id: string
           organization_id: string
+          pin_roles: Database["public"]["Enums"]["church_role"][] | null
+          pinned_until: string | null
           publish_at: string
           title: string
           updated_at: string
@@ -88,6 +173,8 @@ export type Database = {
           created_by_profile_id?: string | null
           id?: string
           organization_id: string
+          pin_roles?: Database["public"]["Enums"]["church_role"][] | null
+          pinned_until?: string | null
           publish_at?: string
           title: string
           updated_at?: string
@@ -101,6 +188,8 @@ export type Database = {
           created_by_profile_id?: string | null
           id?: string
           organization_id?: string
+          pin_roles?: Database["public"]["Enums"]["church_role"][] | null
+          pinned_until?: string | null
           publish_at?: string
           title?: string
           updated_at?: string
@@ -1913,100 +2002,6 @@ export type Database = {
           },
         ]
       }
-      member_link_requests: {
-        Row: {
-          candidate_member_ids: string[]
-          created_at: string
-          created_member_id: string | null
-          full_name: string | null
-          id: string
-          login_email: string
-          note: string | null
-          organization_id: string | null
-          phone: string | null
-          profile_id: string
-          reason: string
-          resolved_at: string | null
-          resolved_by_profile_id: string | null
-          resolved_member_id: string | null
-          status: string
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          candidate_member_ids?: string[]
-          created_at?: string
-          created_member_id?: string | null
-          full_name?: string | null
-          id?: string
-          login_email: string
-          note?: string | null
-          organization_id?: string | null
-          phone?: string | null
-          profile_id: string
-          reason: string
-          resolved_at?: string | null
-          resolved_by_profile_id?: string | null
-          resolved_member_id?: string | null
-          status?: string
-          updated_at?: string
-        }
-        Update: {
-          candidate_member_ids?: string[]
-          created_at?: string
-          created_member_id?: string | null
-          full_name?: string | null
-          id?: string
-          login_email?: string
-          note?: string | null
-          organization_id?: string | null
-          phone?: string | null
-          profile_id?: string
-          reason?: string
-          resolved_at?: string | null
-          resolved_by_profile_id?: string | null
-          resolved_member_id?: string | null
-          status?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "member_link_requests_created_member_id_fkey"
-            columns: ["created_member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "member_link_requests_organization_id_fkey"
-            columns: ["organization_id"]
-            isOneToOne: false
-            referencedRelation: "organizations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "member_link_requests_profile_id_fkey"
-            columns: ["profile_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "member_link_requests_resolved_by_profile_id_fkey"
-            columns: ["resolved_by_profile_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "member_link_requests_resolved_member_id_fkey"
-            columns: ["resolved_member_id"]
-            isOneToOne: false
-            referencedRelation: "members"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       member_pastoral_notes: {
         Row: {
           created_at: string
@@ -2708,6 +2703,7 @@ export type Database = {
           id: string
           last_used_at: string | null
           p256dh: string
+          session_id: string | null
           user_agent: string | null
           user_id: string
         }
@@ -2720,6 +2716,7 @@ export type Database = {
           id?: string
           last_used_at?: string | null
           p256dh: string
+          session_id?: string | null
           user_agent?: string | null
           user_id: string
         }
@@ -2731,10 +2728,137 @@ export type Database = {
           id?: string
           last_used_at?: string | null
           p256dh?: string
+          session_id?: string | null
           user_agent?: string | null
           user_id?: string
         }
         Relationships: []
+      }
+      sermon_positions: {
+        Row: {
+          duration_seconds: number | null
+          finished: boolean
+          position_seconds: number
+          profile_id: string
+          sermon_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          duration_seconds?: number | null
+          finished?: boolean
+          position_seconds: number
+          profile_id: string
+          sermon_id: string
+          updated_at?: string
+        }
+        Update: {
+          duration_seconds?: number | null
+          finished?: boolean
+          position_seconds?: number
+          profile_id?: string
+          sermon_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sermon_positions_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sermon_positions_sermon_id_fkey"
+            columns: ["sermon_id"]
+            isOneToOne: false
+            referencedRelation: "sermons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sermons: {
+        Row: {
+          branch_id: string | null
+          created_at: string
+          created_by_profile_id: string | null
+          description: string | null
+          duration_seconds: number | null
+          id: string
+          organization_id: string
+          preached_on: string | null
+          provider: string
+          published_at: string | null
+          series: string | null
+          speaker: string | null
+          status: string
+          tags: string[]
+          title: string
+          updated_at: string
+          video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          branch_id?: string | null
+          created_at?: string
+          created_by_profile_id?: string | null
+          description?: string | null
+          duration_seconds?: number | null
+          id?: string
+          organization_id: string
+          preached_on?: string | null
+          provider?: string
+          published_at?: string | null
+          series?: string | null
+          speaker?: string | null
+          status?: string
+          tags?: string[]
+          title: string
+          updated_at?: string
+          video_id: string
+        }
+        Update: {
+          branch_id?: string | null
+          created_at?: string
+          created_by_profile_id?: string | null
+          description?: string | null
+          duration_seconds?: number | null
+          id?: string
+          organization_id?: string
+          preached_on?: string | null
+          provider?: string
+          published_at?: string | null
+          series?: string | null
+          speaker?: string | null
+          status?: string
+          tags?: string[]
+          title?: string
+          updated_at?: string
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sermons_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sermons_created_by_profile_id_fkey"
+            columns: ["created_by_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sermons_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       step_up_codes: {
         Row: {
@@ -3012,6 +3136,21 @@ export type Database = {
     }
     Functions: {
       add_devotional_to_library: { Args: { p_id: string }; Returns: string }
+      analytics_archive_done: {
+        Args: {
+          p_bytes: number
+          p_day: string
+          p_first_id: number
+          p_key: string
+          p_last_id: number
+          p_today?: string
+        }
+        Returns: number
+      }
+      analytics_archive_next: {
+        Args: { p_limit?: number; p_today?: string }
+        Returns: Json
+      }
       begin_upload: {
         Args: {
           p_byte_size: number
@@ -3073,10 +3212,6 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: boolean
       }
-      decline_link_request: {
-        Args: { p_note?: string; p_request_id: string }
-        Returns: undefined
-      }
       enqueue_job: {
         Args: {
           p_dedupe_key?: string
@@ -3103,6 +3238,18 @@ export type Database = {
         Returns: string
       }
       finish_upload: { Args: { p_upload_id: string }; Returns: boolean }
+      home_pinned: {
+        Args: { p_limit?: number }
+        Returns: {
+          audience_type: string
+          body: string
+          branch_id: string
+          id: string
+          pinned_until: string
+          publish_at: string
+          title: string
+        }[]
+      }
       issue_step_up_code: {
         Args: { p_session_id: string; p_user_id: string }
         Returns: string
@@ -3114,6 +3261,7 @@ export type Database = {
           admin_page_views: number
           app_opens: number
           day: string
+          devotional_readers: number
           devotionals_finished: number
           devotionals_opened: number
           installs: number
@@ -3158,14 +3306,6 @@ export type Database = {
         Returns: undefined
       }
       remove_upload: { Args: { p_upload_id: string }; Returns: Json }
-      resolve_link_request: {
-        Args: { p_member_id: string; p_request_id: string }
-        Returns: undefined
-      }
-      review_link_request: {
-        Args: { p_member_id?: string; p_request_id: string }
-        Returns: undefined
-      }
       revoke_device: {
         Args: { p_device_id: string; p_organization_id?: string }
         Returns: boolean
@@ -3180,6 +3320,14 @@ export type Database = {
           p_user_agent?: string
         }
         Returns: string
+      }
+      save_sermon_position: {
+        Args: {
+          p_duration_seconds?: number
+          p_position_seconds: number
+          p_sermon_id: string
+        }
+        Returns: boolean
       }
       set_branch_access: {
         Args: {

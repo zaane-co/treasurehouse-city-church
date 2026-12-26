@@ -23,6 +23,7 @@ const messages: Record<string, string> = {
   "email-not-confirmed": "Confirm your email first: open the link we sent you, then sign in.",
   "confirmation-sent": "If that email is waiting to be confirmed, a new link is on its way. Check the spam folder too.",
   "check-email": "Check your email for a link to confirm your account, then sign in. Look in the spam folder too.",
+  ended: "You were signed out on this phone, so what it kept for offline use has been removed. Sign in again to carry on.",
 };
 
 const lookup = (key?: string) => (key ? (messages[key] ?? key) : undefined);

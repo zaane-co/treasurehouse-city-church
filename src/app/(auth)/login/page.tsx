@@ -5,6 +5,7 @@ import { Field, SubmitButton } from "@/components/admin/ui";
 import { firstParam } from "@/lib/format";
 import { AuthShell } from "../AuthShell";
 import { SignInForm } from "../SignInForm";
+import { EndedOnThisPhone } from "./EndedOnThisPhone";
 
 export const metadata: Metadata = { title: "Member sign in" };
 
@@ -14,13 +15,14 @@ export default async function MemberLoginPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const params = await searchParams;
+  const ended = firstParam(params.ended) === "1";
 
   return (
     <AuthShell
       title="Member sign in"
       subtitle="For members of Treasurehouse City Church."
       error={firstParam(params.error)}
-      notice={firstParam(params.notice)}
+      notice={ended ? "ended" : firstParam(params.notice)}
       footer={
         <>
           New here?{" "}
@@ -30,6 +32,7 @@ export default async function MemberLoginPage({
         </>
       }
     >
+      {ended && <EndedOnThisPhone />}
       <SignInForm google={googleMember} password={signInMember} forgotHref="/forgot-password" />
       {firstParam(params.error) === "email-not-confirmed" && (
         <form action={resendConfirmation} className="mt-6 space-y-3 border-t border-border pt-6">
