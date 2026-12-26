@@ -8,6 +8,8 @@ import { deleteAllQueues } from "@/lib/offline-queue";
 import { currentSubscription } from "@/lib/push-client";
 import { useOfflineQueue } from "./OfflineQueue";
 import { clearOfflineData } from "./pwa";
+import { deleteAllStudyData } from "@/lib/study-store";
+import { syncNow } from "./study/StudyProvider";
 
 function Label() {
   const { pending } = useFormStatus();
@@ -32,6 +34,19 @@ async function forgetPush() {
 }
 
 /**
+ * Sends any highlights or notes still waiting (for up to four seconds), then removes this
+ * phone's copy. They stay safe on the server and come back at the next sign-in.
+ */
+async function keepStudyThenForget(userId: string) {
+  try {
+    await Promise.race([syncNow(userId), new Promise((resolve) => setTimeout(resolve, 4000))]);
+  } catch {
+    // Signing out still goes ahead.
+  }
+  await deleteAllStudyData([userId]);
+}
+
+/**
  * Signs out, first clearing everything the app kept on this phone (saved files, waiting
  * changes and notifications), so the next person to use it starts clean.
  */
@@ -41,7 +56,7 @@ export function SignOutButton({ userId }: { userId: string }) {
   return (
     <form
       action={async () => {
-        await Promise.all([clearOfflineData(), deleteAllQueues([userId]), forgetPush()]);
+        await Promise.all([clearOfflineData(), deleteAllQueues([userId]), forgetPush(), keepStudyThenForget(userId)]);
         await signOutMember();
       }}
       className="mt-5"

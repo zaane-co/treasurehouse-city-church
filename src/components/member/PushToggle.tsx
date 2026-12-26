@@ -2,21 +2,12 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BellRing, Info } from "lucide-react";
-import { removePushSubscription, savePushSubscription } from "@/lib/notification-actions";
-import { base64UrlToBytes, currentSubscription, pushSupport, workerRegistration, type PushSupport } from "@/lib/push-client";
-import { isIos, isStandalone } from "./pwa";
+import { removePushSubscription } from "@/lib/notification-actions";
+import { currentSubscription, type PushSupport } from "@/lib/push-client";
+import { enablePush, readPushSupport } from "./push";
 import { Switch } from "./Switch";
 
 const noSubscribe = () => () => {};
-
-function readSupport(): PushSupport {
-  return pushSupport({
-    hasPush: "PushManager" in window && "serviceWorker" in navigator,
-    ios: isIos(navigator.userAgent, navigator.maxTouchPoints),
-    standalone: isStandalone(),
-    permission: "Notification" in window ? Notification.permission : "unavailable",
-  });
-}
 
 const notes: Record<Exclude<PushSupport, "ready">, string> = {
   "needs-install":
@@ -27,7 +18,7 @@ const notes: Record<Exclude<PushSupport, "ready">, string> = {
 
 /** Turns push notifications on or off for this phone or browser (roadmap 0.17). */
 export function PushToggle({ publicKey }: { publicKey: string | null }) {
-  const support = useSyncExternalStore(noSubscribe, readSupport, () => "unsupported" as PushSupport);
+  const support = useSyncExternalStore(noSubscribe, readPushSupport, () => "unsupported" as PushSupport);
   const [on, setOn] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,17 +32,8 @@ export function PushToggle({ publicKey }: { publicKey: string | null }) {
   }, []);
 
   async function turnOn() {
-    if (!publicKey) return setError("Notifications aren't set up yet. Please try again later.");
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") return setError("Notifications weren't allowed. You can allow them in your browser's site settings.");
-    const reg = await workerRegistration();
-    if (!reg) return setError("Notifications work in the installed app. Open it from your home screen and try again.");
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(publicKey) });
-    const result = await savePushSubscription(sub.toJSON());
-    if (!result.ok) {
-      await sub.unsubscribe().catch(() => undefined);
-      return setError(result.error);
-    }
+    const result = await enablePush(publicKey);
+    if (!result.ok) return setError(result.error);
     setOn(true);
   }
 

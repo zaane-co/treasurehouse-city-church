@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bell, ChevronRight, IdCard, LayoutDashboard, Type, Wallet } from "lucide-react";
+import { Bell, ChevronRight, IdCard, LayoutDashboard, NotebookPen, Type, Wallet } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { InstallHelp } from "@/components/member/InstallHelp";
 import { SignOutButton } from "@/components/member/SignOutButton";
@@ -63,6 +63,18 @@ export default async function MePage() {
       </Link>
 
       <Link
+        href="/app/me/study"
+        className="mt-3 flex items-center gap-3 rounded-2xl border border-(--soft-line) bg-card px-4 py-3.5 hover:border-accent-dark"
+      >
+        <NotebookPen className="h-5 w-5 shrink-0 text-muted" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium text-foreground">My notes</span>
+          <span className="block text-xs text-muted">Highlights, bookmarks and notes from devotionals</span>
+        </span>
+        <ChevronRight className="h-5 w-5 text-muted" aria-hidden />
+      </Link>
+
+      <Link
         href="/app/me/display"
         className="mt-3 flex items-center gap-3 rounded-2xl border border-(--soft-line) bg-card px-4 py-3.5 hover:border-accent-dark"
       >
@@ -103,7 +115,7 @@ export default async function MePage() {
 
         </div>
 
-        <div className="flex flex-col lg:sticky lg:top-9">
+        <div className="flex flex-col lg:sticky lg:top-24">
           <InstallHelp variant="card" />
           <SignOutButton userId={member.userId} />
         </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Download, PlusSquare, Share, Smartphone, X } from "lucide-react";
+import { track } from "@/lib/track";
 import { isIos, isStandalone } from "./pwa";
 
 /** Chrome and Edge's install event; not in TypeScript's DOM types. */
@@ -41,7 +42,11 @@ const noSubscribe = () => () => {};
  * browser offers one (Android), and Share > Add to Home Screen steps on iPhone. Hidden once installed.
  * "banner" can be put away for two weeks; "card" (on Me) always shows until installed.
  */
-export function InstallHelp({ variant }: { variant: "banner" | "card" }) {
+/** For usage numbers only. */
+const installPlatform = () => (/android/i.test(navigator.userAgent) ? "android" : "desktop");
+
+/** `skipIos`: on Home the notification banner already asks iPhone users to add the app. */
+export function InstallHelp({ variant, skipIos = false }: { variant: "banner" | "card"; skipIos?: boolean }) {
   const platform = useSyncExternalStore(subscribe, readPlatform, () => "server" as Platform);
   const [installEvent, setInstallEvent] = useState<InstallEvent | null>(null);
   const [dismissed, setDismissed] = useState(false);
@@ -52,11 +57,17 @@ export function InstallHelp({ variant }: { variant: "banner" | "card" }) {
       e.preventDefault(); // keep the browser's own mini-bar away; we show our button instead
       setInstallEvent(e as InstallEvent);
     };
+    const onInstalled = () => track("app.installed", { platform: installPlatform() });
     window.addEventListener("beforeinstallprompt", onPrompt);
-    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
   }, []);
 
   if (platform === "server" || platform === "installed") return null;
+  if (skipIos && platform === "ios") return null;
   if (variant === "banner" && (dismissed || putAway)) return null;
   // On browsers with no install button and no known steps, only the Me card explains it.
   if (variant === "banner" && platform === "other" && !installEvent) return null;
@@ -72,8 +83,10 @@ export function InstallHelp({ variant }: { variant: "banner" | "card" }) {
 
   const install = async () => {
     if (!installEvent) return;
+    track("install.prompt_shown", { platform: installPlatform() });
     await installEvent.prompt();
-    await installEvent.userChoice;
+    const choice = await installEvent.userChoice;
+    track("install.prompt_answered", { accepted: choice.outcome === "accepted" });
     setInstallEvent(null);
   };
 

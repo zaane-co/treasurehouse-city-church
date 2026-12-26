@@ -3,6 +3,11 @@ import { BookOpen, CalendarDays, ChevronRight, Clock3, Sparkles } from "lucide-r
 import { dayLabel, devotionalHref, paragraphs, readingMinutes, type DevotionalView } from "@/lib/devotional-view";
 import { ListenButton } from "./ListenButton";
 import { ShareButton } from "./ShareButton";
+import { ShareCardButton } from "./ShareCardButton";
+import { PassageButton } from "./PassageButton";
+import { parseRefs } from "@/lib/bible/ref";
+import { BookmarkButton, DayNotes, NoteEditor, StudyBar, StudyText } from "./study/StudyTools";
+import type { CardContent } from "./draw-share-card";
 
 /** A small grey heading in capitals, as used above each panel. */
 function Label({ children, tone = "muted" }: { children: React.ReactNode; tone?: "muted" | "gold" }) {
@@ -17,8 +22,21 @@ export function KeyVerse({ verse }: { verse: NonNullable<DevotionalView["keyVers
   return (
     <figure className="flex flex-col gap-3 rounded-3xl bg-(--soft-2) p-5 md:p-6">
       <Label>Key verse</Label>
-      <blockquote className="font-verse text-[1.2rem] leading-relaxed text-foreground">“{verse.text}”</blockquote>
-      <figcaption className="text-sm font-semibold text-accent-ink">{verse.reference}</figcaption>
+      <blockquote className="font-verse text-[1.2rem] leading-relaxed text-foreground">
+        “<StudyText block="verse" text={verse.text} />”
+      </blockquote>
+      <figcaption className="text-sm font-semibold text-accent-ink">
+        {parseRefs(verse.reference).length > 0 ? (
+          <PassageButton
+            reference={verse.reference}
+            className="font-semibold text-accent-ink underline decoration-accent/60 decoration-2 underline-offset-4 hover:decoration-accent-ink"
+          >
+            {verse.reference}
+          </PassageButton>
+        ) : (
+          verse.reference
+        )}
+      </figcaption>
     </figure>
   );
 }
@@ -28,7 +46,11 @@ function BibleReading({ reference }: { reference: string }) {
     <div className="flex items-center gap-3 rounded-3xl bg-(--soft-3) px-4 py-3.5 text-[1.02rem]">
       <BookOpen className="h-5 w-5 shrink-0 text-accent-ink" aria-hidden />
       <span className="text-muted">Bible reading:</span>
-      <span className="font-semibold text-foreground">{reference}</span>
+      {parseRefs(reference).length > 0 ? (
+        <PassageButton reference={reference}>{reference}</PassageButton>
+      ) : (
+        <span className="font-semibold text-foreground">{reference}</span>
+      )}
     </div>
   );
 }
@@ -54,6 +76,9 @@ export function DevotionalReader({
   const listenText = [d.title, d.keyVerse && `${d.keyVerse.text}. ${d.keyVerse.reference}.`, d.body, d.prayer && `Prayer. ${d.prayer}`]
     .filter(Boolean)
     .join("\n\n");
+  const card: CardContent | null = d.keyVerse
+    ? { text: d.keyVerse.text, reference: d.keyVerse.reference, title: d.title, day: dayLabel(d.date) }
+    : null;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-10">
@@ -70,7 +95,9 @@ export function DevotionalReader({
               {minutes} min read
             </p>
           </div>
-          <span className="lg:hidden">
+          <span className="flex gap-2 lg:hidden">
+            <BookmarkButton round />
+            {card && <ShareCardButton content={card} round />}
             <ShareButton title={d.title} text={shareText} url={shareUrl} round />
           </span>
         </header>
@@ -85,7 +112,7 @@ export function DevotionalReader({
         <div className="flex max-w-[70ch] flex-col gap-4 px-1 text-[1.05rem] leading-8 text-foreground lg:text-[1.1rem]">
           {paragraphs(d.body).map((p, i) => (
             <p key={i} className="whitespace-pre-line">
-              {p}
+              <StudyText block={`body-${i}`} text={p} />
             </p>
           ))}
         </div>
@@ -95,7 +122,7 @@ export function DevotionalReader({
             <Label>Prayer</Label>
             {paragraphs(d.prayer).map((p, i) => (
               <p key={i} className="leading-7 text-foreground">
-                {p}
+                <StudyText block={`prayer-${i}`} text={p} />
               </p>
             ))}
           </section>
@@ -105,26 +132,35 @@ export function DevotionalReader({
           <section className="relative overflow-hidden rounded-3xl bg-navy p-6 text-white">
             <Sparkles className="absolute -right-3 -top-3 h-20 w-20 text-accent/15" aria-hidden />
             <Label tone="gold">Further reading</Label>
-            <p className="font-verse mt-3 text-[1.15rem] leading-relaxed">{d.furtherReading}</p>
+            <p className="font-verse mt-3 text-[1.15rem] leading-relaxed">
+              <StudyText block="further" text={d.furtherReading} />
+            </p>
           </section>
         )}
 
+        <DayNotes />
+
         {end}
 
-        <div className="lg:hidden">
+        <div className="flex flex-wrap gap-2 lg:hidden">
           <ShareButton title={d.title} text={shareText} url={shareUrl} />
+          {card && <ShareCardButton content={card} />}
         </div>
       </article>
 
-      <aside className="flex flex-col gap-4 lg:sticky lg:top-9">
+      <aside className="flex flex-col gap-4 lg:sticky lg:top-24">
         <div className="hidden lg:block">
           <ListenButton text={listenText} />
         </div>
-        <div className="hidden lg:block">
+        <div className="hidden flex-col gap-2 lg:flex">
+          <BookmarkButton />
           <ShareButton title={d.title} text={shareText} url={shareUrl} />
+          {card && <ShareCardButton content={card} />}
         </div>
         {aside}
       </aside>
+      <StudyBar />
+      <NoteEditor />
     </div>
   );
 }

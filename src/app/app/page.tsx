@@ -18,7 +18,9 @@ import {
 } from "lucide-react";
 import { LinkStatusCard } from "@/components/member/LinkStatusCard";
 import { InstallHelp } from "@/components/member/InstallHelp";
+import { NotificationPrompt } from "@/components/member/NotificationPrompt";
 import { WeekStrip } from "@/components/member/WeekStrip";
+import { pushPublicKey } from "@/lib/notifications";
 import { dayLabel, devotionalHref } from "@/lib/devotional-view";
 import { lagosToday } from "@/lib/devotionals";
 import { site } from "@/lib/site";
@@ -79,10 +81,11 @@ function eventWhen(iso: string) {
 }
 
 export default async function MemberHome() {
-  const [member, latest, data, streak, prefs] = await Promise.all([
+  const [member, latest, data, publicKey, streak, prefs] = await Promise.all([
     getMemberSession(),
     latestDevotional(),
     homeData(),
+    pushPublicKey(),
     readingStreak(),
     readPreferences(),
   ]);
@@ -93,6 +96,7 @@ export default async function MemberHome() {
   return (
     <div className="flex flex-col gap-6">
       <LinkStatusCard member={member} />
+      <NotificationPrompt publicKey={publicKey} context="home" />
 
       {/* Greeting and today's word together, in navy and gold. */}
       <section className="relative overflow-hidden rounded-3xl bg-navy text-white">
@@ -121,10 +125,10 @@ export default async function MemberHome() {
                 </Link>
               ) : null}
               <Link
-                href="/app/devotional"
+                href="/app/devotional/past"
                 className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-white/25 px-5 text-sm font-semibold text-white hover:bg-white/10"
               >
-                All devotionals <ArrowRight className="h-4 w-4" aria-hidden />
+                Past devotionals <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
             </div>
           </div>
@@ -168,7 +172,7 @@ export default async function MemberHome() {
               <span id="explore">Explore</span>
             </SectionTitle>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Shortcut href="/app/devotional" icon={LibraryBig} label="Devotionals" hint="Every day's message" />
+              <Shortcut href="/app/devotional" icon={LibraryBig} label="Devotional" hint="Today's message" />
               <Shortcut href="/app/media" icon={PlayCircle} label="Sermons" hint="Watch and listen" />
               <Shortcut href="/app/community" icon={UsersRound} label="Community" hint="Prayer and fellowship" />
               <Shortcut href="/app/me/details" icon={IdCard} label="My details" hint="Keep them up to date" />
@@ -234,7 +238,7 @@ export default async function MemberHome() {
           </section>
         </div>
 
-        <aside className="flex flex-col gap-4 lg:sticky lg:top-9">
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-24">
           <section className="rounded-3xl border border-(--soft-line) bg-card p-5">
             <div className="flex items-center gap-3">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-navy text-base font-bold text-accent">
@@ -246,7 +250,7 @@ export default async function MemberHome() {
               </span>
             </div>
             <div className="mt-4 grid grid-cols-2 divide-x divide-(--soft-line) rounded-2xl bg-(--soft-1) py-3 text-center">
-              <Link href="/app/devotional" className="px-2">
+              <Link href="/app/devotional/past" className="px-2">
                 <span className="flex items-center justify-center gap-1.5 text-2xl font-bold text-foreground">
                   <BookOpen className="h-5 w-5 text-accent-ink" aria-hidden />
                   {data.thisMonth}
@@ -280,7 +284,7 @@ export default async function MemberHome() {
             </p>
           </section>
 
-          <InstallHelp variant="banner" />
+          <InstallHelp variant="banner" skipIos />
 
           {member.isStaff && (
             <Link

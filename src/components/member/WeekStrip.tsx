@@ -33,8 +33,8 @@ export function WeekStrip({ week, streak, showStreak }: { week: WeekDay[]; strea
             </p>
           )}
         </div>
-        <Link href="/app/devotional" className="shrink-0 text-sm font-medium text-accent-ink hover:underline">
-          All
+        <Link href="/app/devotional/past" className="shrink-0 text-sm font-medium text-accent-ink hover:underline">
+          Past days
         </Link>
       </div>
       <ol className="mt-4 grid grid-cols-7 gap-1.5">
