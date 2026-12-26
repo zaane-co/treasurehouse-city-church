@@ -920,8 +920,6 @@ export type Database = {
         Row: {
           approved_at: string | null
           approved_by_profile_id: string | null
-          audio_key: string | null
-          audio_url: string | null
           bible_reading: string | null
           created_at: string
           created_by_profile_id: string | null
@@ -945,8 +943,6 @@ export type Database = {
         Insert: {
           approved_at?: string | null
           approved_by_profile_id?: string | null
-          audio_key?: string | null
-          audio_url?: string | null
           bible_reading?: string | null
           created_at?: string
           created_by_profile_id?: string | null
@@ -969,8 +965,6 @@ export type Database = {
         Update: {
           approved_at?: string | null
           approved_by_profile_id?: string | null
-          audio_key?: string | null
-          audio_url?: string | null
           bible_reading?: string | null
           created_at?: string
           created_by_profile_id?: string | null
@@ -3141,10 +3135,6 @@ export type Database = {
       my_reading_streak: { Args: Record<PropertyKey, never>; Returns: Json }
       prepare_broadcast: { Args: { p_broadcast_id: string }; Returns: Json }
       prepare_devotional_pushes: { Args: { p_job_id: string }; Returns: Json }
-      prepare_devotional_voice: {
-        Args: { p_devotional_id: string }
-        Returns: Json
-      }
       public_intake_form: { Args: { p_slug: string }; Returns: Json }
       push_public_key: { Args: Record<PropertyKey, never>; Returns: string }
       record_devotional_push: {
@@ -3182,15 +3172,6 @@ export type Database = {
       }
       revoke_sessions: { Args: { p_profile_id: string }; Returns: number }
       run_housekeeping: { Args: Record<PropertyKey, never>; Returns: Json }
-      save_devotional_voice: {
-        Args: {
-          p_devotional_id: string
-          p_key: string
-          p_url: string
-          p_words: string
-        }
-        Returns: Json
-      }
       save_push_subscription: {
         Args: {
           p_auth: string

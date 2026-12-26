@@ -16,8 +16,6 @@ export type DevotionalView = {
   prayer?: string;
   /** More passages to read, such as "Romans 8; Psalm 23". */
   furtherReading?: string;
-  /** The voice file, once there is one for the words as they are now. */
-  audioUrl?: string;
 };
 
 /** A row of public.devotionals, as the member app reads it. */
@@ -31,11 +29,10 @@ export type DevotionalRow = {
   exhortation: string | null;
   prayer_point: string | null;
   further_reading: string | null;
-  audio_url: string | null;
 };
 
 export const devotionalColumns =
-  "id, devotional_date, topic, memory_verse_ref, memory_verse_text, bible_reading, exhortation, prayer_point, further_reading, audio_url";
+  "id, devotional_date, topic, memory_verse_ref, memory_verse_text, bible_reading, exhortation, prayer_point, further_reading";
 
 const filled = (v: string | null | undefined) => (v && v.trim() ? v.trim() : undefined);
 
@@ -51,7 +48,6 @@ export function toDevotionalView(row: DevotionalRow): DevotionalView {
     body: row.exhortation ?? "",
     prayer: filled(row.prayer_point),
     furtherReading: filled(row.further_reading),
-    audioUrl: filled(row.audio_url),
   };
 }
 

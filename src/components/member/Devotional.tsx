@@ -103,7 +103,7 @@ export function DevotionalReader({
         </header>
 
         <div className="lg:hidden">
-          <ListenButton text={listenText} audioUrl={d.audioUrl} />
+          <ListenButton text={listenText} />
         </div>
 
         {d.keyVerse && <KeyVerse verse={d.keyVerse} />}
@@ -150,7 +150,7 @@ export function DevotionalReader({
 
       <aside className="flex flex-col gap-4 lg:sticky lg:top-24">
         <div className="hidden lg:block">
-          <ListenButton text={listenText} audioUrl={d.audioUrl} />
+          <ListenButton text={listenText} />
         </div>
         <div className="hidden flex-col gap-2 lg:flex">
           <BookmarkButton />

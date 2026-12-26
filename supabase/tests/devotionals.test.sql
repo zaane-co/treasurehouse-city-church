@@ -13,6 +13,11 @@ insert into public.devotionals (id, organization_id, devotional_date, status, to
   ('de000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000001', pg_temp.t(-2), 'review',   'Not approved', 'John 3:16', 'For God so loved', 'John 3', 'Text', 'Pray'),
   ('de000000-0000-4000-8000-000000000005', 'a0000000-0000-4000-8000-000000000001', pg_temp.t(-3), 'draft',    'Draft', null, null, null, null, null),
   ('de000000-0000-4000-8000-00000000000b', 'b0000000-0000-4000-8000-000000000001', pg_temp.t(0),  'approved', 'Church B',  'John 3:16', 'For God so loved', 'John 3', 'Text', 'Pray');
+-- Tomorrow's was approved by the Super Admin two days ago.
+alter table public.devotionals disable trigger user;
+update public.devotionals set approved_by_profile_id = 'f1000000-0000-4000-8000-000000000001', approved_at = now() - interval '2 days'
+ where id = 'de000000-0000-4000-8000-000000000003';
+alter table public.devotionals enable trigger user;
 
 insert into checks (name, uid, q, want) values
 -- Reading
@@ -47,6 +52,11 @@ insert into checks (name, uid, q, want) values
   ('the pastor who approved it is recorded',             null, $q$select count(*) from public.devotionals where id = 'de000000-0000-4000-8000-000000000004' and approved_by_profile_id = 'f2000000-0000-4000-8000-000000000001' and approved_at is not null$q$, 1),
   ('members see it once it is approved',                 'c6000000-0000-4000-8000-000000000001', $q$select count(*) from public.devotionals$q$, 3),
   ('a devotional cannot move to another church',         'c1000000-0000-4000-8000-000000000001', $q$with x as (update public.devotionals set organization_id = 'b0000000-0000-4000-8000-000000000001' where id = 'de000000-0000-4000-8000-000000000003' returning organization_id) select count(*) from x where organization_id = 'a0000000-0000-4000-8000-000000000001'$q$, 1),
+  ('a pastor saves an approved one with no change',      'c2000000-0000-4000-8000-000000000001', $q$with x as (update public.devotionals set topic = topic, approved_at = now(), approved_by_profile_id = 'f2000000-0000-4000-8000-000000000001' where id = 'de000000-0000-4000-8000-000000000003' returning 1) select count(*) from x$q$, 1),
+  ('... adds it to the library',                         'c2000000-0000-4000-8000-000000000001', $q$select count(public.add_devotional_to_library('de000000-0000-4000-8000-000000000003'))$q$, 1),
+  ('... and the approval stands, who and when',          null, $q$select count(*) from public.devotionals where id = 'de000000-0000-4000-8000-000000000003' and approved_by_profile_id = 'f1000000-0000-4000-8000-000000000001' and approved_at = now() - interval '2 days'$q$, 1),
+  ('a pastor changes a word: that is a new approval',    'c2000000-0000-4000-8000-000000000001', $q$with x as (update public.devotionals set exhortation = 'New text' where id = 'de000000-0000-4000-8000-000000000003' returning 1) select count(*) from x$q$, 1),
+  ('... by that pastor, now',                            null, $q$select count(*) from public.devotionals where id = 'de000000-0000-4000-8000-000000000003' and approved_by_profile_id = 'f2000000-0000-4000-8000-000000000001' and approved_at = now()$q$, 1),
 
 -- Deleting
   ('an approved devotional cannot be deleted',           'c1000000-0000-4000-8000-000000000001', $q$with x as (delete from public.devotionals where id = 'de000000-0000-4000-8000-000000000002' returning 1) select count(*) from x$q$, 0),

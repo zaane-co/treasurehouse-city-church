@@ -7,17 +7,12 @@
 //   node --env-file=.env scripts/jobs.mjs deploy   deploy the worker again, keeping its secret
 //   node --env-file=.env scripts/jobs.mjs vapid [--subject https://...] [--rotate]
 //                                                  make the Web Push (VAPID) keys, once (0.17)
-//   node --env-file=.env scripts/jobs.mjs voice [--sample]
-//                                                  give the worker the Azure voice and R2 storage
-//                                                  settings, and have recent and coming devotionals
-//                                                  read (1.6). --sample only makes MP3s to compare
 //   node --env-file=.env scripts/jobs.mjs ping     queue a test job now and wake the worker
 //   node --env-file=.env scripts/jobs.mjs status   the last 15 jobs
 //
 // Run `npm run db:migrate` first: the jobs tables and the pg_cron tick come from migration
 // 20261226100600_job_runner.sql.
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 const token = process.env.SUPABASE_ACCESS_TOKEN;
@@ -126,52 +121,6 @@ async function vapid() {
   console.log(`public key (safe to share): ${publicKey}`);
 }
 
-// The voice that reads devotionals: AZURE_SPEECH_KEY and AZURE_SPEECH_REGION from the Speech resource
-// in the Azure portal, and AZURE_SPEECH_VOICE (en-NG-AbeoNeural, the church's choice, unless set). Run it again after
-// changing the voice: devotionals from the last two weeks on are then read again by the new one.
-async function voice() {
-  const needed = ["AZURE_SPEECH_KEY", "AZURE_SPEECH_REGION"];
-  const storage = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET_NAME", "R2_PUBLIC_URL"];
-  const sample = process.argv.includes("--sample");
-  const missing = [...needed, ...(sample ? [] : storage)].filter((name) => !process.env[name]);
-  if (missing.length) throw new Error(`Set these in .env first: ${missing.join(", ")}`);
-  if (sample) return voiceSamples();
-
-  const names = [...needed, ...storage, ...(process.env.AZURE_SPEECH_VOICE ? ["AZURE_SPEECH_VOICE"] : [])];
-  await setSecrets(names.map((name) => ({ name, value: process.env[name] })));
-  console.log(`sent to the worker: ${names.join(", ")}`);
-  const rows = await sql(`
-    select count(private.queue_devotional_voice(id))::int as n from (
-      select id from public.devotionals
-       where status = 'approved' and devotional_date >= private.church_today() - 14
-       order by devotional_date < private.church_today(), devotional_date) d`);
-  console.log(`${rows?.[0]?.n ?? 0} devotionals waiting to be read, one a minute from two minutes from now`);
-}
-
-async function voiceSamples() {
-  const dir = path.join(tmpdir(), "thcc-voices");
-  await mkdir(dir, { recursive: true });
-  for (const name of ["en-NG-AbeoNeural", "en-NG-EzinneNeural", "en-GB-SoniaNeural", "en-GB-RyanNeural"]) {
-    const res = await fetch(`https://${process.env.AZURE_SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`, {
-      method: "POST",
-      headers: {
-        "Ocp-Apim-Subscription-Key": process.env.AZURE_SPEECH_KEY,
-        "Content-Type": "application/ssml+xml",
-        "X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3",
-        "User-Agent": "jobs-worker",
-      },
-      body: `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${name.slice(0, 5)}"><voice name="${name}"><p>It is of the Lord's mercies that we are not consumed, because his compassions fail not. They are new every morning: great is thy faithfulness.</p><p>Lamentations chapter 3, verses 22 to 23.</p><p>Whatever yesterday held, this morning came with fresh mercy. Before you answer a message or plan the day, stop and thank God for it.</p></voice></speak>`,
-    });
-    if (!res.ok) {
-      console.log(`${name.padEnd(20)} Azure answered ${res.status}`);
-      continue;
-    }
-    const file = path.join(dir, `${name}.mp3`);
-    await writeFile(file, Buffer.from(await res.arrayBuffer()));
-    console.log(`${name.padEnd(20)} ${file}`);
-  }
-}
-
 async function ping() {
   await sql(`insert into public.jobs (kind, payload) values ('test.ping', '{"from":"scripts/jobs.mjs ping"}'); select private.jobs_tick();`);
   console.log("queued a test job and woke the worker. Check in a few seconds: node --env-file=.env scripts/jobs.mjs status");
@@ -198,11 +147,10 @@ try {
   if (command === "setup") await setup();
   else if (command === "deploy") await deploy();
   else if (command === "vapid") await vapid();
-  else if (command === "voice") await voice();
   else if (command === "ping") await ping();
   else if (command === "status") await status();
   else {
-    console.error("usage: node --env-file=.env scripts/jobs.mjs setup | deploy | vapid | voice | ping | status");
+    console.error("usage: node --env-file=.env scripts/jobs.mjs setup | deploy | vapid | ping | status");
     process.exit(1);
   }
 } catch (e) {
