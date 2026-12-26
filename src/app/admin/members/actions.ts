@@ -36,12 +36,17 @@ export async function createMember(form: FormData) {
       region: text(form, "region"),
       country: text(form, "country"),
       email_opt_in: form.get("email_opt_in") === "on",
-      pastoral_notes: can.pastoralNotes.includes(profile.role) ? text(form, "pastoral_notes") : null,
     })
     .select("id")
     .single();
 
   if (error || !data) backTo(`${HREF}/new`, { error: "Could not save this member. Check the details and try again." });
+
+  // Pastoral notes live in their own table that only Super Admins and Pastors can read.
+  const notes = can.pastoralNotes.includes(profile.role) ? text(form, "pastoral_notes") : null;
+  if (notes) {
+    await db.from("member_pastoral_notes").insert({ member_id: data.id, notes, updated_by_profile_id: profile.id });
+  }
 
   await audit(db, profile, "member.create", "member", data.id);
   revalidatePath(HREF);
@@ -71,11 +76,21 @@ export async function savePastoralNotes(form: FormData) {
   const id = text(form, "id");
   if (!id) backTo(HREF, { error: "Missing member." });
 
-  const { error } = await db
+  const { data: member } = await db
     .from("members")
-    .update({ pastoral_notes: text(form, "pastoral_notes") })
+    .select("id")
     .eq("id", id)
-    .eq("organization_id", profile.organizationId);
+    .eq("organization_id", profile.organizationId)
+    .maybeSingle();
+  if (!member) backTo(HREF, { error: "Member not found." });
+
+  // Empty notes remove the row, so "no notes" and "notes cleared" look the same.
+  const notes = text(form, "pastoral_notes");
+  const { error } = notes
+    ? await db
+        .from("member_pastoral_notes")
+        .upsert({ member_id: id, notes, updated_by_profile_id: profile.id }, { onConflict: "member_id" })
+    : await db.from("member_pastoral_notes").delete().eq("member_id", id);
   if (error) backTo(`${HREF}/${id}`, { error: "Could not save the notes." });
 
   await audit(db, profile, "member.pastoral_notes", "member", id);

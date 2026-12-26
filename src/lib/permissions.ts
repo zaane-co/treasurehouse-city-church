@@ -24,14 +24,22 @@ export const can = {
   manageEvents: ["super_admin", "pastor", "administrator"] as Role[],
   manageAnnouncements: ["super_admin", "pastor", "administrator"] as Role[],
   manageRoles: ["super_admin"] as Role[],
+  /** Public intake forms and approving their entries into the member directory. */
+  manageForms: ["super_admin", "pastor", "administrator"] as Role[],
 };
+
+/** Sidebar sections, in display order. Items with no group sit above the first section. */
+export const adminNavGroups = ["People", "Church life", "Finance", "Admin"] as const;
+export type AdminNavGroup = (typeof adminNavGroups)[number];
 
 export type AdminNavItem = {
   label: string;
   href: string;
+  group?: AdminNavGroup;
   icon:
     | "overview"
     | "members"
+    | "forms"
     | "attendance"
     | "finance"
     | "departments"
@@ -44,13 +52,15 @@ export type AdminNavItem = {
 
 export const adminNav: AdminNavItem[] = [
   { label: "Overview", href: "/admin", icon: "overview", roles: staffRoles },
-  { label: "Members", href: "/admin/members", icon: "members", roles: ["super_admin", "pastor", "administrator"] },
-  { label: "Attendance & Services", href: "/admin/attendance", icon: "attendance", roles: ["super_admin", "pastor", "administrator"] },
-  { label: "Giving", href: "/admin/finance", icon: "finance", roles: ["super_admin", "pastor", "finance_officer"] },
-  { label: "Groups", href: "/admin/groups", icon: "departments", roles: ["super_admin", "pastor", "administrator"] },
-  { label: "Events", href: "/admin/events", icon: "events", roles: ["super_admin", "pastor", "administrator"] },
-  { label: "Communication", href: "/admin/communication", icon: "communication", roles: ["super_admin", "pastor", "administrator"] },
-  { label: "Settings", href: "/admin/settings", icon: "settings", roles: ["super_admin"] },
+  { label: "Members", href: "/admin/members", group: "People", icon: "members", roles: ["super_admin", "pastor", "administrator"] },
+  { label: "Forms", href: "/admin/forms", group: "People", icon: "forms", roles: ["super_admin", "pastor", "administrator"] },
+  { label: "Link requests", href: "/admin/link-requests", group: "People", icon: "followup", roles: ["super_admin", "pastor", "administrator"] },
+  { label: "Groups", href: "/admin/groups", group: "People", icon: "departments", roles: ["super_admin", "pastor", "administrator"] },
+  { label: "Attendance & Services", href: "/admin/attendance", group: "Church life", icon: "attendance", roles: ["super_admin", "pastor", "administrator"] },
+  { label: "Events", href: "/admin/events", group: "Church life", icon: "events", roles: ["super_admin", "pastor", "administrator"] },
+  { label: "Communication", href: "/admin/communication", group: "Church life", icon: "communication", roles: ["super_admin", "pastor", "administrator"] },
+  { label: "Giving", href: "/admin/finance", group: "Finance", icon: "finance", roles: ["super_admin", "pastor", "finance_officer"] },
+  { label: "Settings", href: "/admin/settings", group: "Admin", icon: "settings", roles: ["super_admin"] },
 ];
 
 export function canOpen(role: Role, href: string) {

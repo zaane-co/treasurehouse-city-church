@@ -5,6 +5,10 @@ import { actionContext, audit, backTo, text } from "@/lib/actions";
 import { can } from "@/lib/permissions";
 
 const HREF = "/admin/groups";
+/** The database accepts only these (20261226100000_church_structure.sql). */
+const CATEGORIES = ["cell", "department", "ministry", "team"] as const;
+const groupCategory = (value: string | null) =>
+  CATEGORIES.find((c) => c === value) ?? "cell";
 
 export async function createGroup(form: FormData) {
   const { profile, db } = await actionContext(HREF, can.manageGroups);
@@ -17,7 +21,7 @@ export async function createGroup(form: FormData) {
       organization_id: profile.organizationId,
       branch_id: profile.branchId,
       name,
-      category: text(form, "category") ?? "small_group",
+      category: groupCategory(text(form, "category")),
       description: text(form, "description"),
       meeting_day: text(form, "meeting_day"),
       meeting_time: text(form, "meeting_time"),

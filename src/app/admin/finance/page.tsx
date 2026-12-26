@@ -1,12 +1,30 @@
 import type { Metadata } from "next";
+import { Banknote, FolderPlus, Gift, HandCoins, Landmark, ReceiptText, Wallet } from "lucide-react";
 import { requireAccess } from "@/lib/auth";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { can } from "@/lib/permissions";
-import { firstParam, formatNaira, formatShortDate } from "@/lib/format";
+import { firstParam, formatShortDate } from "@/lib/format";
+import { currencies, currencyLabels, formatMoney, formatTotals, totalsByCurrency } from "@/lib/currency";
+import { preferredCurrency } from "@/lib/org";
 import { createFund, recordGiving } from "./actions";
-import { Badge, Card, Field, Flash, PageHeader, SelectField, StatCard, SubmitButton, Table, td } from "@/components/admin/ui";
+import { Badge, Card, EmptyState, Field, Flash, PageHeader, SelectField, StatCard, SubmitButton } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "Giving" };
+
+const typeLabels: Record<string, string> = {
+  tithe: "Tithe",
+  offering: "Offering",
+  donation: "Donation",
+  pledge: "Pledge",
+  other: "Other",
+};
+
+const methodLabels: Record<string, string> = {
+  cash: "Cash",
+  transfer: "Bank transfer",
+  online: "Online",
+  pos: "POS",
+};
 
 export default async function GivingPage({
   searchParams,
@@ -15,18 +33,19 @@ export default async function GivingPage({
 }) {
   const profile = await requireAccess("/admin/finance");
   const params = await searchParams;
-  const db = createAdminClient();
+  const db = await createClient();
   const org = profile.organizationId;
 
   const monthStart = new Date();
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
   const canRecord = can.recordGiving.includes(profile.role);
+  const preferred = await preferredCurrency(org);
 
   const [{ data: monthRows }, { data: rows }, { data: funds }, { data: members }] = await Promise.all([
     db
       .from("giving_records")
-      .select("amount, giving_type")
+      .select("amount, currency, giving_type")
       .eq("organization_id", org)
       .gte("received_at", monthStart.toISOString()),
     db
@@ -47,9 +66,14 @@ export default async function GivingPage({
       : Promise.resolve({ data: [] }),
   ]);
 
-  const total = (monthRows ?? []).reduce((a, r) => a + Number(r.amount), 0);
-  const sumOf = (type: string) =>
-    (monthRows ?? []).filter((r) => r.giving_type === type).reduce((a, r) => a + Number(r.amount), 0);
+  // Naira and dollars are totalled separately, never added together.
+  const month = monthRows ?? [];
+  const sumOf = (type?: string) =>
+    formatTotals(totalsByCurrency(type ? month.filter((r) => r.giving_type === type) : month, preferred));
+  const countOf = (type?: string) => (type ? month.filter((r) => r.giving_type === type).length : month.length);
+  const gifts = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "gift" : "gifts"}`;
+  const monthName = monthStart.toLocaleDateString("en-GB", { month: "long" });
+  const ledger = rows ?? [];
 
   return (
     <>
@@ -57,38 +81,73 @@ export default async function GivingPage({
       <Flash error={firstParam(params.error)} notice={firstParam(params.notice)} />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Given this month" value={formatNaira(total)} />
-        <StatCard label="Tithes" value={formatNaira(sumOf("tithe"))} />
-        <StatCard label="Offerings" value={formatNaira(sumOf("offering"))} />
-        <StatCard label="Donations" value={formatNaira(sumOf("donation"))} />
+        <StatCard label={`Given in ${monthName}`} value={sumOf()} icon={Wallet} hint={gifts(countOf())} />
+        <StatCard label="Tithes" value={sumOf("tithe")} icon={Landmark} hint={gifts(countOf("tithe"))} />
+        <StatCard label="Offerings" value={sumOf("offering")} icon={HandCoins} hint={gifts(countOf("offering"))} />
+        <StatCard label="Donations" value={sumOf("donation")} icon={Gift} hint={gifts(countOf("donation"))} />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-3">
-        <div className="xl:col-span-2">
-          <Table head={["Date", "Type", "From", "Fund", "Amount", "Receipt"]} empty="No gifts recorded yet.">
-            {(rows ?? []).map((r) => {
-              const m = Array.isArray(r.members) ? r.members[0] : r.members;
-              const f = Array.isArray(r.funds) ? r.funds[0] : r.funds;
-              return (
-                <tr key={r.id}>
-                  <td className={td}>{formatShortDate(r.received_at)}</td>
-                  <td className={td}>
-                    <Badge tone="neutral">{r.giving_type}</Badge>
-                    <span className="mt-1 block text-xs capitalize text-muted">{r.payment_method}</span>
-                  </td>
-                  <td className={td}>{m ? `${m.first_name} ${m.last_name}` : "Anonymous"}</td>
-                  <td className={td}>{f?.name}</td>
-                  <td className={`${td} font-semibold`}>{formatNaira(r.amount)}</td>
-                  <td className={`${td} text-xs text-muted`}>{r.receipt_number}</td>
-                </tr>
-              );
-            })}
-          </Table>
-        </div>
+        <Card
+          title="Recent gifts"
+          description={ledger.length > 0 ? `The last ${ledger.length} recorded, newest first.` : undefined}
+          className="xl:col-span-2"
+          flush
+        >
+          {ledger.length === 0 ? (
+            <EmptyState icon={ReceiptText} title="No gifts recorded yet" text="Gifts you record will be listed here with their receipt numbers." />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border bg-surface/60 text-xs uppercase tracking-wide text-muted">
+                  <tr>
+                    <th className="whitespace-nowrap px-5 py-3 font-semibold">Date</th>
+                    <th className="whitespace-nowrap px-5 py-3 font-semibold">From</th>
+                    <th className="whitespace-nowrap px-5 py-3 font-semibold">Type</th>
+                    <th className="whitespace-nowrap px-5 py-3 text-right font-semibold">Amount</th>
+                    <th className="whitespace-nowrap px-5 py-3 font-semibold">Receipt</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {ledger.map((r) => {
+                    const m = Array.isArray(r.members) ? r.members[0] : r.members;
+                    const f = Array.isArray(r.funds) ? r.funds[0] : r.funds;
+                    return (
+                      <tr key={r.id} className="hover:bg-surface/50">
+                        <td className="whitespace-nowrap px-5 py-3 text-muted">{formatShortDate(r.received_at)}</td>
+                        <td className="px-5 py-3">
+                          <span className={m ? "font-medium text-foreground" : "italic text-muted"}>
+                            {m ? `${m.first_name} ${m.last_name}` : "Anonymous"}
+                          </span>
+                          {f?.name && <span className="block text-xs text-muted">{f.name}</span>}
+                        </td>
+                        <td className="px-5 py-3">
+                          <Badge tone={r.giving_type === "tithe" ? "accent" : "neutral"}>
+                            {typeLabels[r.giving_type] ?? r.giving_type}
+                          </Badge>
+                          <span className="mt-1 block text-xs text-muted">
+                            {methodLabels[r.payment_method] ?? r.payment_method}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-3 text-right font-semibold tabular-nums text-foreground">
+                          {formatMoney(r.amount, r.currency)}
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-3">
+                          <span className="font-mono text-xs text-muted">{r.receipt_number}</span>
+                          {r.reference && <span className="block max-w-[10rem] truncate text-xs text-muted">Ref {r.reference}</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
 
         {canRecord && (
           <div className="space-y-6">
-            <Card title="Record a gift">
+            <Card title="Record a gift" description="A receipt number is issued when you save.">
               <form action={recordGiving} className="space-y-4">
                 <SelectField
                   label="Type"
@@ -103,7 +162,16 @@ export default async function GivingPage({
                     { value: "other", label: "Other" },
                   ]}
                 />
-                <Field label="Amount (NGN)" name="amount" type="number" step="0.01" required />
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
+                  <Field label="Amount" name="amount" type="number" step="0.01" required />
+                  <SelectField
+                    label="Currency"
+                    name="currency"
+                    required
+                    defaultValue={preferred}
+                    options={currencies.map((c) => ({ value: c, label: currencyLabels[c] }))}
+                  />
+                </div>
                 <SelectField
                   label="Method"
                   name="payment_method"
@@ -116,29 +184,46 @@ export default async function GivingPage({
                   ]}
                 />
                 <SelectField
-                  label="Given by (optional)"
+                  label="Given by"
                   name="member_id"
                   placeholder="Anonymous"
+                  hint="optional"
                   options={(members ?? []).map((m) => ({ value: m.id, label: `${m.first_name} ${m.last_name}` }))}
                 />
                 <SelectField
-                  label="Fund (optional)"
+                  label="Fund"
                   name="fund_id"
                   placeholder="General"
+                  hint="optional"
                   options={(funds ?? []).map((f) => ({ value: f.id, label: f.name }))}
                 />
-                <Field label="Date" name="received_at" type="date" />
+                <Field label="Date" name="received_at" type="date" hint="empty means today" />
                 <Field label="Payment reference" name="reference" />
                 <Field label="Note" name="note" />
-                <SubmitButton>Record gift</SubmitButton>
+                <SubmitButton className="w-full">
+                  <Banknote className="h-4 w-4" aria-hidden />
+                  Record gift
+                </SubmitButton>
               </form>
             </Card>
 
-            <Card title="New fund">
+            <Card title="Funds" description="Set money aside for a purpose, such as a building project.">
+              {(funds ?? []).length > 0 && (
+                <ul className="mb-4 flex flex-wrap gap-2">
+                  {(funds ?? []).map((f) => (
+                    <li key={f.id} className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground">
+                      {f.name}
+                    </li>
+                  ))}
+                </ul>
+              )}
               <form action={createFund} className="space-y-4">
                 <Field label="Name" name="name" required placeholder="Building project" />
-                <Field label="Code (optional)" name="code" />
-                <SubmitButton>Create fund</SubmitButton>
+                <Field label="Code" name="code" hint="optional" />
+                <SubmitButton variant="secondary">
+                  <FolderPlus className="h-4 w-4" aria-hidden />
+                  Create fund
+                </SubmitButton>
               </form>
             </Card>
           </div>

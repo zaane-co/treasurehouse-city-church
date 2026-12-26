@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getProfile, supabaseConfigured } from "@/lib/auth";
-import { adminNav, roleLabels } from "@/lib/permissions";
-import { Sidebar } from "@/components/admin/Sidebar";
-import { signOut } from "@/app/(auth)/login/actions";
+import { adminNav, canOpen, roleLabels } from "@/lib/permissions";
+import { AdminShell } from "@/components/admin/AdminShell";
+import { SIDEBAR_COOKIE } from "@/components/admin/constants";
+import { signOutStaff } from "@/app/(auth)/actions";
 
 // Every admin page depends on the signed-in user, so never prerender them.
 export const dynamic = "force-dynamic";
@@ -29,20 +31,23 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   const profile = await getProfile();
-  if (!profile) redirect("/login");
-  if (profile.role === "member") redirect("/login?error=no-access");
+  if (!profile) redirect("/admin/login");
+  if (profile.role === "member") redirect("/admin/login?error=no-access");
 
   const items = adminNav.filter((n) => n.roles.includes(profile.role));
+  const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed";
 
   return (
-    <div className="flex min-h-screen flex-col bg-surface md:flex-row">
-      <Sidebar
-        items={items}
-        name={profile.fullName}
-        roleLabel={roleLabels[profile.role]}
-        signOut={signOut}
-      />
-      <main className="min-w-0 flex-1 p-5 sm:p-8">{children}</main>
-    </div>
+    <AdminShell
+      items={items}
+      name={profile.fullName}
+      email={profile.email}
+      roleLabel={roleLabels[profile.role]}
+      canSearchMembers={canOpen(profile.role, "/admin/members")}
+      initialCollapsed={collapsed}
+      signOut={signOutStaff}
+    >
+      {children}
+    </AdminShell>
   );
 }

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { actionContext, audit, backTo, num, text } from "@/lib/actions";
 import { can } from "@/lib/permissions";
+import { isCurrency, toCurrency } from "@/lib/currency";
 
 const HREF = "/admin/finance";
 const GIVING_TYPES = ["tithe", "offering", "donation", "pledge", "other"];
@@ -20,6 +21,8 @@ export async function recordGiving(form: FormData) {
   if (!type || !GIVING_TYPES.includes(type) || amount === null || amount <= 0) {
     backTo(HREF, { error: "Choose a type and enter an amount above zero." });
   }
+  if (!isCurrency(text(form, "currency"))) backTo(HREF, { error: "Choose naira or US dollars." });
+  const currency = toCurrency(text(form, "currency"));
 
   const receipt = receiptNumber();
   const received = text(form, "received_at");
@@ -31,7 +34,7 @@ export async function recordGiving(form: FormData) {
       member_id: text(form, "member_id"),
       fund_id: text(form, "fund_id"),
       amount,
-      currency: "NGN",
+      currency,
       giving_type: type,
       payment_method: text(form, "payment_method") ?? "cash",
       received_at: received ? new Date(received).toISOString() : new Date().toISOString(),
@@ -44,7 +47,7 @@ export async function recordGiving(form: FormData) {
     .single();
   if (error || !data) backTo(HREF, { error: "Could not record this gift." });
 
-  await audit(db, profile, "giving.record", "giving_record", data.id, { amount, type, receipt });
+  await audit(db, profile, "giving.record", "giving_record", data.id, { amount, currency, type, receipt });
   revalidatePath(HREF);
   backTo(HREF, { notice: `Recorded, receipt ${receipt}` });
 }
