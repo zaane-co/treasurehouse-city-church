@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { BookOpen, Check, Copy, Loader2, X } from "lucide-react";
 import { translations, type Passage, type Translation } from "@/lib/bible/passage";
 import { chapterGroups, passageText, savedTranslation, TRANSLATION_KEY } from "@/lib/passage-view";
+import { idbBookStore, passagesOnPhone } from "@/lib/saved-books";
 import { readPassages } from "@/app/app/bible-actions";
 
 type Loaded = { passages: Passage[] } | { error: string };
@@ -11,7 +12,8 @@ type Loaded = { passages: Passage[] } | { error: string };
 /**
  * A Bible reference the reader can tap to read the passage there and then (roadmap 1.5): a sheet
  * from the bottom on a phone, a panel on the right on a computer, in the KJV or the WEB. The
- * choice of translation stays on the phone.
+ * choice of translation stays on the phone. This week's books are kept on the phone too, so those
+ * open at once, with or without a connection.
  */
 export function PassageButton({ reference, children, className }: { reference: string; children: React.ReactNode; className?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -23,13 +25,14 @@ export function PassageButton({ reference, children, className }: { reference: s
   async function load(t: Translation) {
     setTranslation(t);
     if (loaded[t] && !("error" in loaded[t])) return;
-    if (navigator.onLine === false) {
-      setLoaded((prev) => ({ ...prev, [t]: { error: "You're offline. Bible passages open from the internet, so try again when you're connected." } }));
-      return;
-    }
     setBusy(true);
     try {
-      const result = await readPassages(t, reference);
+      const own = await passagesOnPhone(idbBookStore(), t, reference);
+      const result: Loaded = own
+        ? { passages: own }
+        : navigator.onLine === false
+          ? { error: `You're offline, and this passage isn't saved on this phone in the ${translations[t].short}. Try again when you're connected.` }
+          : await readPassages(t, reference);
       setLoaded((prev) => ({ ...prev, [t]: result }));
     } catch {
       setLoaded((prev) => ({ ...prev, [t]: { error: "The passage couldn't be loaded. Check your connection and try again." } }));

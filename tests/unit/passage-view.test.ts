@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chapterGroups, passageText, savedTranslation } from "@/lib/passage-view";
+import { chapterGroups, panelRefs, passageText, savedTranslation } from "@/lib/passage-view";
 
 describe("savedTranslation", () => {
   it("keeps a known choice and falls back to the KJV", () => {
@@ -35,4 +35,12 @@ it("writes the passage out with verse numbers and the translation", () => {
       { chapter: 3, verse: 17, text: "For God sent not his Son." },
     ], "KJV"),
   ).toBe("John 3:16–17 (KJV)\n16 For God so loved the world. 17 For God sent not his Son.");
+});
+
+describe("panelRefs", () => {
+  it("reads each part, at most six, and nothing from ordinary words", () => {
+    expect(panelRefs("Rom 8:28; 12:1-2").map((r) => [r.book, r.chapter])).toEqual([["Rom", 8], ["Rom", 12]]);
+    expect(panelRefs("Ps 1; 2; 3; 4; 5; 6; 7; 8")).toHaveLength(6);
+    expect(panelRefs("Read with your family")).toEqual([]);
+  });
 });

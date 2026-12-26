@@ -2,12 +2,9 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { fetchPassage, isTranslation, type Passage } from "@/lib/bible/passage";
-import { parseRefs } from "@/lib/bible/ref";
+import { panelRefs } from "@/lib/passage-view";
 
 export type PassageResult = { passages: Passage[] } | { error: string };
-
-/** At most this many parts of one reference ("Rom 8:28; 12:1-2" is two). */
-const MAX_PARTS = 6;
 
 /**
  * The verses for a reference as written in a devotional ("Rom 8:28; 12:1-2"), for the passage
@@ -15,7 +12,7 @@ const MAX_PARTS = 6;
  */
 export async function readPassages(translation: string, reference: string): Promise<PassageResult> {
   if (!isTranslation(translation)) return { error: "That translation isn't available." };
-  const refs = parseRefs(String(reference).slice(0, 300)).slice(0, MAX_PARTS);
+  const refs = panelRefs(String(reference));
   if (refs.length === 0) return { error: "We couldn't read that reference." };
   try {
     const supabase = await createClient();

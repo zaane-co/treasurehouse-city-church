@@ -37,6 +37,7 @@ export function needsRefresh(saved: SavedDevotionals | null, userId: string, tod
 
 // Goes up on sign-out, so a download that was under way isn't saved for the next person.
 let cleared = 0;
+export const timesCleared = () => cleared;
 
 /** Brings the phone's copy up to date. On any failure the copy it already has stays. */
 export async function keepDevotionals(
@@ -61,7 +62,7 @@ export async function keepDevotionals(
   }
 }
 
-/** Removes the copy from this phone. Used on sign-out. */
+/** Removes the copy from this phone, with the Bible books kept beside it. Used on sign-out. */
 export async function forgetDevotionals(store: SavedStore = idbSavedStore()) {
   cleared++;
   await store.clear();
@@ -76,29 +77,30 @@ const DB = "thcc-devotionals";
 const STORE = "saved";
 const KEY = "current";
 
-/** IndexedDB in the browser. Opened and closed each time, so signing out can always delete it. */
-export function idbSavedStore(): SavedStore {
-  async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open(DB, 1);
-      req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+/** One request to the phone's IndexedDB. Opened and closed each time, so signing out can always clear it. */
+export async function onPhone<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(STORE, mode);
+      const req = work(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onerror = tx.onabort = () => reject(tx.error);
     });
-    try {
-      return await new Promise<T>((resolve, reject) => {
-        const tx = db.transaction(STORE, mode);
-        const req = work(tx.objectStore(STORE));
-        tx.oncomplete = () => resolve(req.result);
-        tx.onerror = tx.onabort = () => reject(tx.error);
-      });
-    } finally {
-      db.close();
-    }
+  } finally {
+    db.close();
   }
+}
+
+export function idbSavedStore(): SavedStore {
   return {
-    read: async () => ((await run("readonly", (s) => s.get(KEY))) as SavedDevotionals | undefined) ?? null,
-    write: async (saved) => void (await run("readwrite", (s) => s.put(saved, KEY))),
-    clear: async () => void (await run("readwrite", (s) => s.clear())),
+    read: async () => ((await onPhone("readonly", (s) => s.get(KEY))) as SavedDevotionals | undefined) ?? null,
+    write: async (saved) => void (await onPhone("readwrite", (s) => s.put(saved, KEY))),
+    clear: async () => void (await onPhone("readwrite", (s) => s.clear())),
   };
 }

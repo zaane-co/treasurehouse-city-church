@@ -1,10 +1,19 @@
 import { isTranslation, type Translation, type Verse } from "@/lib/bible/passage";
+import { parseRefs, type BibleRef } from "@/lib/bible/ref";
 
 /** Where the reader's choice of KJV or WEB is kept on the phone. */
 export const TRANSLATION_KEY = "bible-translation";
 
 export function savedTranslation(value: string | null | undefined): Translation {
   return isTranslation(value) ? value : "kjv";
+}
+
+/** At most this many parts of one reference ("Rom 8:28; 12:1-2" is two). */
+const MAX_PARTS = 6;
+
+/** The passages the panel shows for a reference as written, from the server or from the phone. */
+export function panelRefs(reference: string): BibleRef[] {
+  return parseRefs(reference.slice(0, 300)).slice(0, MAX_PARTS);
 }
 
 /** Verses split where the chapter changes, so "Gen 1:1-2:3" can show "Chapter 2" part way. */
