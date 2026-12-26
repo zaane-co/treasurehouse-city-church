@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Playfair_Display, Poppins } from "next/font/google";
 import { MemberShell } from "@/components/member/MemberShell";
 import { ServiceWorker } from "@/components/member/ServiceWorker";
 import { textSizePx } from "@/lib/member-prefs";
@@ -6,7 +7,13 @@ import { ProblemScreen } from "@/components/member/ProblemScreen";
 import { RetryLink } from "@/components/member/RetryLink";
 import { ConnectionError, getMemberSession, type MemberSession } from "./session";
 import { readPreferences } from "./preferences";
+import { createClient } from "@/lib/supabase/server";
 import "./member-theme.css";
+
+// The member app's own type, loaded only inside /app: Poppins for reading and controls,
+// Playfair Display (italic) for scripture.
+const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["400", "500", "600", "700"] });
+const playfair = Playfair_Display({ variable: "--font-playfair", subsets: ["latin"], style: ["normal", "italic"] });
 
 // Every screen depends on who is signed in.
 export const dynamic = "force-dynamic";
@@ -48,14 +55,29 @@ export default async function MemberLayout({ children }: { children: React.React
     throw e;
   }
 
+  const unread = await unreadCount();
+
   return (
     <>
       {/* The text-size setting scales every rem in the app. It is only rendered inside /app. */}
       {px !== 16 && <style>{`html{font-size:${px}px}`}</style>}
       <ServiceWorker />
-      <MemberShell userId={member.userId} initials={member.initials} theme={prefs.theme} showLeader={member.ledGroups.length > 0}>
-        {children}
-      </MemberShell>
+      <div className={`${poppins.variable} ${playfair.variable} contents`}>
+        <MemberShell userId={member.userId} name={member.name} initials={member.initials} theme={prefs.theme} showLeader={member.ledGroups.length > 0} unread={unread}>
+          {children}
+        </MemberShell>
+      </div>
     </>
   );
+}
+
+/** Unread inbox messages for the bell. A failed count shows no badge rather than an error. */
+async function unreadCount() {
+  try {
+    const supabase = await createClient();
+    const { count } = await supabase.from("notifications").select("id", { count: "exact", head: true }).eq("is_read", false);
+    return count ?? 0;
+  } catch {
+    return 0;
+  }
 }

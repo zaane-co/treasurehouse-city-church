@@ -95,3 +95,59 @@ self.addEventListener("fetch", (event) => {
   }
   // Anything else is left to the browser, uncached.
 });
+
+// Push notifications (roadmap 0.17). The server sends JSON: { title, body, url, tag? }.
+// A notification can show on a locked phone, so the server keeps personal details out of it.
+// Tapping one opens a page on this site only: anything else opens /app.
+
+function safePath(raw) {
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//")) return "/app";
+  try {
+    const url = new URL(raw, self.location.origin);
+    if (url.origin !== self.location.origin) return "/app";
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return "/app";
+  }
+}
+
+function text(value, max) {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function readPush(data) {
+  let payload = {};
+  try {
+    payload = data ? data.json() : {};
+  } catch {
+    payload = {};
+  }
+  if (!payload || typeof payload !== "object") payload = {};
+  const options = {
+    body: text(payload.body, 300),
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+    data: { url: safePath(payload.url) },
+  };
+  const tag = text(payload.tag, 64);
+  if (tag) options.tag = tag;
+  return { title: text(payload.title, 100) || "Treasurehouse", options };
+}
+
+self.addEventListener("push", (event) => {
+  const { title, options } = readPush(event.data);
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = safePath(event.notification.data && event.notification.data.url);
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const target = new URL(path, self.location.origin).href;
+      const open = windows.find((w) => w.url === target);
+      if (open) return open.focus();
+      return self.clients.openWindow(path);
+    }),
+  );
+});

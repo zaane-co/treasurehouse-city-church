@@ -20,6 +20,10 @@
   --success: #52c787;
   --warning: #e6b155;
   --danger: #f2786d;
+  --soft-1: #131a28;
+  --soft-2: #1a2436;
+  --soft-3: #223047;
+  --soft-line: #2d3a50;
   color-scheme: dark;
 }
 
@@ -41,11 +45,20 @@
     --success: #52c787;
     --warning: #e6b155;
     --danger: #f2786d;
+    --soft-1: #131a28;
+    --soft-2: #1a2436;
+    --soft-3: #223047;
+    --soft-line: #2d3a50;
     color-scheme: dark;
   }
 }
 
 .member-app {
+  /* Soft panels behind verses, readings and stats, from lightest to deepest. */
+  --soft-1: #f7f9fa;
+  --soft-2: #eef3f6;
+  --soft-3: #e8edf1;
+  --soft-line: #dae0e7;
   background: var(--surface);
   color: var(--foreground);
 }
@@ -64,4 +77,16 @@
   .member-app[data-theme="system"] .logo-on-dark {
     display: block;
   }
+}
+
+/* Type: Poppins throughout the app, Playfair Display for scripture and quotes. */
+.member-app {
+  font-family: var(--font-poppins), var(--font-bricolage), system-ui, sans-serif;
+}
+.font-verse {
+  font-family: var(--font-playfair), Georgia, "Times New Roman", serif;
+  font-style: italic;
+}
+.font-display {
+  font-family: var(--font-playfair), Georgia, "Times New Roman", serif;
 }

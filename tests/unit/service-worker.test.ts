@@ -12,10 +12,18 @@ const ORIGIN = "https://thcc.example";
 let listeners: Record<string, Handler>;
 let stored: string[];
 let network: "up" | "down";
+let shown: { title: string; options: { body: string; tag?: string; data: { url: string } } }[];
+let opened: string[];
+let focused: string[];
+let windows: { url: string; focus: () => Promise<void> }[];
 
 function load() {
   listeners = {};
   stored = [];
+  shown = [];
+  opened = [];
+  focused = [];
+  windows = [];
   const cache = {
     match: async () => undefined,
     put: async (req: { url: string }) => void stored.push(new URL(req.url).pathname),
@@ -27,7 +35,15 @@ function load() {
     self: {
       location: { origin: ORIGIN },
       addEventListener: (type: string, fn: Handler) => (listeners[type] = fn),
-      clients: { claim: async () => undefined },
+      clients: {
+        claim: async () => undefined,
+        matchAll: async () => windows,
+        openWindow: async (path: string) => void opened.push(path),
+      },
+      registration: {
+        showNotification: async (title: string, options: (typeof shown)[number]["options"]) =>
+          void shown.push({ title, options }),
+      },
       skipWaiting: async () => undefined,
     },
     caches: { open: async () => cache, match: async () => undefined, keys: async () => [], delete: async () => true },
@@ -96,5 +112,76 @@ describe("service worker", () => {
     expect((await send("/app", { method: "POST", mode: "navigate" })).handled).toBe(false);
     expect((await send("/_next/static/x.js", { origin: "https://project.supabase.co" })).handled).toBe(false);
     expect(stored).toEqual([]);
+  });
+});
+
+/** Delivers a push message; `body` is what the server sent, or a function that throws like bad JSON. */
+async function push(body: unknown) {
+  let done: Promise<unknown> = Promise.resolve();
+  const data =
+    body === undefined
+      ? null
+      : {
+          json: () => {
+            if (body instanceof Error) throw body;
+            return body;
+          },
+        };
+  listeners.push({ data, waitUntil: (p: Promise<unknown>) => (done = p) });
+  await done;
+  return shown.at(-1)!;
+}
+
+async function tap(url: unknown) {
+  let done: Promise<unknown> = Promise.resolve();
+  let closed = false;
+  listeners.notificationclick({
+    notification: { data: { url }, close: () => (closed = true) },
+    waitUntil: (p: Promise<unknown>) => (done = p),
+  });
+  await done;
+  return closed;
+}
+
+describe("push notifications", () => {
+  it("shows the title, body and tag the server sent", async () => {
+    const n = await push({ title: "Live now", body: "Sunday service has started", url: "/app/media", tag: "live" });
+    expect(n.title).toBe("Live now");
+    expect(n.options.body).toBe("Sunday service has started");
+    expect(n.options.tag).toBe("live");
+    expect(n.options.data.url).toBe("/app/media");
+  });
+
+  it("still shows something when the message is empty or not JSON", async () => {
+    expect((await push(undefined)).title).toBe("Treasurehouse");
+    expect((await push(new SyntaxError("bad json"))).title).toBe("Treasurehouse");
+    expect((await push("just text")).options.data.url).toBe("/app");
+  });
+
+  it("only ever links to this site", async () => {
+    for (const url of ["https://evil.example/x", "//evil.example/x", "javascript:alert(1)", "app/me", 42, null]) {
+      expect((await push({ title: "x", url })).options.data.url, String(url)).toBe("/app");
+    }
+  });
+
+  it("cuts very long text", async () => {
+    const n = await push({ title: "t".repeat(500), body: "b".repeat(1000) });
+    expect(n.title).toHaveLength(100);
+    expect(n.options.body).toHaveLength(300);
+  });
+
+  it("opens the linked page when tapped, or focuses it if it is already open", async () => {
+    expect(await tap("/app/me")).toBe(true);
+    expect(opened).toEqual(["/app/me"]);
+
+    windows = [{ url: `${ORIGIN}/app/media`, focus: async () => void focused.push("/app/media") }];
+    await tap("/app/media");
+    expect(focused).toEqual(["/app/media"]);
+    expect(opened).toEqual(["/app/me"]);
+  });
+
+  it("never opens another site when tapped", async () => {
+    await tap("https://evil.example/");
+    expect(opened).toEqual(["/app"]);
   });
 });

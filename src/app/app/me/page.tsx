@@ -29,7 +29,9 @@ export default async function MePage() {
     <>
       <ScreenTitle title="Me" />
 
-      <section className="flex items-center gap-4 rounded-2xl border border-border bg-card p-4">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8">
+        <div className="min-w-0">
+      <section className="flex items-center gap-4 rounded-2xl border border-(--soft-line) bg-card p-4">
         <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-navy text-lg font-bold text-accent">
           {member.initials}
         </span>
@@ -50,7 +52,7 @@ export default async function MePage() {
 
       <Link
         href="/app/me/details"
-        className="mt-5 flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 hover:border-accent-dark"
+        className="mt-5 flex items-center gap-3 rounded-2xl border border-(--soft-line) bg-card px-4 py-3.5 hover:border-accent-dark"
       >
         <IdCard className="h-5 w-5 shrink-0 text-muted" aria-hidden />
         <span className="min-w-0 flex-1">
@@ -62,7 +64,7 @@ export default async function MePage() {
 
       <Link
         href="/app/me/display"
-        className="mt-3 flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 hover:border-accent-dark"
+        className="mt-3 flex items-center gap-3 rounded-2xl border border-(--soft-line) bg-card px-4 py-3.5 hover:border-accent-dark"
       >
         <Type className="h-5 w-5 shrink-0 text-muted" aria-hidden />
         <span className="min-w-0 flex-1">
@@ -72,15 +74,26 @@ export default async function MePage() {
         <ChevronRight className="h-5 w-5 text-muted" aria-hidden />
       </Link>
 
-      <ul className="mt-3 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+      <Link
+        href="/app/me/notifications"
+        className="mt-3 flex items-center gap-3 rounded-2xl border border-(--soft-line) bg-card px-4 py-3.5 hover:border-accent-dark"
+      >
+        <Bell className="h-5 w-5 shrink-0 text-muted" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium text-foreground">Notifications</span>
+          <span className="block text-xs text-muted">Devotional, services and announcements</span>
+        </span>
+        <ChevronRight className="h-5 w-5 text-muted" aria-hidden />
+      </Link>
+
+      <ul className="mt-3 divide-y divide-border overflow-hidden rounded-2xl border border-(--soft-line) bg-card">
         <Row icon={Wallet} label="My giving" hint="Your gifts and receipts" />
-        <Row icon={Bell} label="Notifications" hint="Devotional, services and announcements" />
       </ul>
 
       {member.isStaff && (
         <Link
           href="/admin"
-          className="mt-5 flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 hover:border-accent-dark"
+          className="mt-5 flex items-center gap-3 rounded-2xl border border-(--soft-line) bg-card px-4 py-3.5 hover:border-accent-dark"
         >
           <LayoutDashboard className="h-5 w-5 shrink-0 text-muted" aria-hidden />
           <span className="flex-1 font-medium text-foreground">Staff dashboard</span>
@@ -88,11 +101,13 @@ export default async function MePage() {
         </Link>
       )}
 
-      <div className="mt-5">
-        <InstallHelp variant="card" />
-      </div>
+        </div>
 
-      <SignOutButton userId={member.userId} />
+        <div className="flex flex-col lg:sticky lg:top-9">
+          <InstallHelp variant="card" />
+          <SignOutButton userId={member.userId} />
+        </div>
+      </div>
     </>
   );
 }

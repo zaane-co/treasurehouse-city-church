@@ -3,7 +3,9 @@
 import { useFormStatus } from "react-dom";
 import { Loader2, LogOut } from "lucide-react";
 import { signOutMember } from "@/app/(auth)/actions";
+import { removePushSubscription } from "@/lib/notification-actions";
 import { deleteAllQueues } from "@/lib/offline-queue";
+import { currentSubscription } from "@/lib/push-client";
 import { useOfflineQueue } from "./OfflineQueue";
 import { clearOfflineData } from "./pwa";
 
@@ -17,9 +19,21 @@ function Label() {
   );
 }
 
+/** Stops this phone getting the signed-out person's notifications. Never blocks signing out. */
+async function forgetPush() {
+  try {
+    const sub = await currentSubscription();
+    if (!sub) return;
+    await removePushSubscription(sub.endpoint);
+    await sub.unsubscribe();
+  } catch {
+    // Signing out still goes ahead.
+  }
+}
+
 /**
- * Signs out, first clearing everything the app kept on this phone (saved files and waiting
- * changes), so the next person to use it starts clean.
+ * Signs out, first clearing everything the app kept on this phone (saved files, waiting
+ * changes and notifications), so the next person to use it starts clean.
  */
 export function SignOutButton({ userId }: { userId: string }) {
   const { waiting } = useOfflineQueue();
@@ -27,7 +41,7 @@ export function SignOutButton({ userId }: { userId: string }) {
   return (
     <form
       action={async () => {
-        await Promise.all([clearOfflineData(), deleteAllQueues([userId])]);
+        await Promise.all([clearOfflineData(), deleteAllQueues([userId]), forgetPush()]);
         await signOutMember();
       }}
       className="mt-5"
