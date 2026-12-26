@@ -33,6 +33,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      # Writes the route types (RouteContext and others) that the type check needs.
+      - run: npx next typegen
       - run: npx tsc --noEmit
       - run: npm test
 
@@ -50,6 +52,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
+          # Without it, looking up the latest version can be refused (rate limit).
+          github-token: ${{ github.token }}
       # Only the database, auth and API are needed; the rest is skipped to start faster.
       - name: Start Supabase from the migrations and the seed
         run: supabase start -x studio,imgproxy,realtime,storage-api,edge-runtime,logflare,vector,supavisor,postgres-meta
