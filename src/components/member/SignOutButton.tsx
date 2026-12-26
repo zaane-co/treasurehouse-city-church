@@ -1,0 +1,49 @@
+"use client";
+
+import { useFormStatus } from "react-dom";
+import { Loader2, LogOut } from "lucide-react";
+import { signOutMember } from "@/app/(auth)/actions";
+import { deleteAllQueues } from "@/lib/offline-queue";
+import { useOfflineQueue } from "./OfflineQueue";
+import { clearOfflineData } from "./pwa";
+
+function Label() {
+  const { pending } = useFormStatus();
+  return (
+    <>
+      {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LogOut className="h-4 w-4" aria-hidden />}
+      {pending ? "Signing out" : "Sign out"}
+    </>
+  );
+}
+
+/**
+ * Signs out, first clearing everything the app kept on this phone (saved files and waiting
+ * changes), so the next person to use it starts clean.
+ */
+export function SignOutButton({ userId }: { userId: string }) {
+  const { waiting } = useOfflineQueue();
+
+  return (
+    <form
+      action={async () => {
+        await Promise.all([clearOfflineData(), deleteAllQueues([userId])]);
+        await signOutMember();
+      }}
+      className="mt-5"
+    >
+      {waiting > 0 && (
+        <p role="alert" className="mb-2 rounded-xl bg-accent/40 px-3.5 py-3 text-sm text-accent-ink">
+          {waiting === 1 ? "1 change hasn't" : `${waiting} changes haven't`} been sent yet. Signing out now removes{" "}
+          {waiting === 1 ? "it" : "them"} from this phone. Connect to the internet first to keep {waiting === 1 ? "it" : "them"}.
+        </p>
+      )}
+      <button
+        type="submit"
+        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 text-sm font-semibold text-danger hover:bg-danger/5"
+      >
+        <Label />
+      </button>
+    </form>
+  );
+}

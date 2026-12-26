@@ -1,0 +1,340 @@
+# Treasurehouse City Church App: Delivery Roadmap
+
+Source: *Pentecostal Church Management App PRD v1.0* (repo root). This plan turns that PRD into
+phases with numbered tasks, things to deliver, and exit criteria. It adds proposed answers for the
+questions the PRD leaves open.
+
+**Status of this document:** draft for review. Each item marked **Proposed** is a recommended default.
+Confirm or change it before the phase that depends on it starts. Record the answer in the
+register tables below.
+
+---
+
+## Progress
+
+| Date | Done |
+|---|---|
+| 2026-12-26 | **0.1** baseline migration read from production, types generated (`npm run db:types`). **0.5** migrations-only rule in the README; `npm run db:migrate` applies them. **0.6** the five roles kept, narrowed by `branch_access` and group leadership. **0.8** access helpers in the `private` schema. **0.9** rules on every table except `email_deliveries`, which only the server touches; pastoral notes moved to `member_pastoral_notes`; every dashboard page and action now uses the staff member's own sign-in, and staff are found through `profiles.user_id` instead of by email. The service-role key is left only in the contact form and the public intake forms. **0.10** 133 checks in `supabase/tests` (access rules, church structure, account linking) with shared fixtures, run with `npm run db:test`. **0.7** `zones` and `areas` (branch > zone > area > cell), groups limited to cell, department, ministry and team. **0.11** member sign-up at `/signup` with Turnstile checked on the server, confirmation email that works on any device, a clear message and "send again" for an unconfirmed email; no staff sign-up. **0.12** automatic account linking (P4, decided) and the Link requests page for possible duplicates. **0.15** `audit_events` is append-only for every role (trigger) and written through `log_event()`. **0.18** (code half) `sendEmail()` in `src/lib/email.ts`, `message_templates`, every send logged in `notification_jobs` and `email_deliveries`, opt-out respected, Resend webhook at `/api/resend/webhook` recording deliveries, bounces and complaints. Waits on the Resend key and domain to send for real. **0.3** member app at `/app` with its own layout; signed-out visitors go to `/login`, staff still land on `/admin`. **0.22** member app shell: bottom tabs (Home, Media, Community, Me, plus Leader for anyone who leads an active group), dark mode (same as phone, light or dark) and four text sizes, kept in cookies so the first paint is right. **0.21** (built; the phone check in "done when" is still to do) manifest opening `/app` full screen, icons cut from the logo's gem-and-flame mark (`scripts/make-app-icons.mjs`, until the designer's set arrives), iPhone home-screen settings, a one-tap "Install app" button where the browser offers it and Share → Add to Home Screen steps on iPhone (P22). The service worker keeps only the app's build files, icons and an offline screen: member pages hold personal data, so they always come from the network and are never cached, and sign-out clears the cache. Offline copies of personal data are left to 0.23, per account. **0.23** (app half built; the two-day airplane-mode check in "done when" is still to do) changes made offline wait in IndexedDB, one database per account (`src/lib/offline-queue.ts`), are sent oldest first when the app opens, comes back to the front or reconnects, and show "waiting to send" in the top bar until the server confirms them (P25); each has its own id as an idempotency key (P11); My details is the first screen to use it. A sign-in server that can't be reached shows "We can't reach the church right now" instead of the sign-in page. Errors on member screens show a retry screen and are reported, without personal data, to the server log (`/api/client-errors`). Sign-out clears the cache and the queue, and warns first if changes haven't been sent. Session cookies are HttpOnly (secure in production), and the proxy no longer sends anyone to sign-in when it can't reach Supabase (`tests/unit/proxy-session.test.ts`). **0.16** jobs: `jobs` and `job_schedules`, a pg_cron tick every minute calling the `jobs-worker` Edge Function with a shared secret kept in Vault, idempotent through a dedupe key, retried with backoff; schedules use the Lagos clock (heartbeat 00:00, housekeeping 03:00). Server code queues work with `enqueue_job`. The "done when" check (a job at 00:00 Lagos) is confirmed with `node --env-file=.env scripts/jobs.mjs status`. **0.24** My details: members edit their own name, phone, birthday, address and email preference through `update_my_member_details()`; staff see "Updated by the member" on the member page. Also: separate staff (`/admin/login`) and member (`/login`) sign-in; NGN and USD giving with a preferred currency; public intake forms with a review queue (`/admin/forms`, `/f/<slug>`). |
+
+Still open in Phase 0: CI (0.4), staging and seed (0.2), devices (0.13), the identity check (0.14),
+and 0.17, 0.19 and 0.20; the first midnight run of 0.16; and the phone checks for 0.21 (install on a real iPhone and Android phone) and 0.23 (two days in airplane mode).
+
+Decided 2026-12-26: sign-up doesn't ask for date of birth (P6); My details collects it, and Phase 1B asks for it
+before someone first posts in the community. Error reports go to the server log only, with no outside service for now.
+Phase 1A starts only once Phase 0's exit checks pass.
+
+## How to read this
+
+- **Decisions (D-numbers):** choices that change how things get built. Settle them before the phase listed.
+- **Pitfalls (P-numbers):** gaps, risks or open questions in the PRD, each with a proposed answer.
+- **Tasks (`0.1`, `1.7`, …):** the units of work. Each one has a "Done when" test.
+- **Exit criteria:** a phase is finished only when every criterion passes. Don't start the next
+  phase's dependent work before then.
+
+---
+
+## Starting point
+
+Already built (Next.js 16, Tailwind v4, Supabase):
+
+- Public site: home, about, sermons, events, give, contact.
+- Staff dashboard: members, attendance, manual giving, groups, events, announcements, settings.
+- Staff sign-in: email and password, Google, password reset through Resend (see `docs/AUTH_SETUP.md`).
+
+What this means for the plan:
+
+1. **The database structure isn't in the repo.** The church tables exist only in Supabase; the repo
+   has one migration (`contact_messages`).
+2. **Every query uses the service-role key.** Row-level security (RLS) is on but has no policies.
+   A member app and scoped leaders (a cell leader sees only their cell) both need real policies.
+3. **Roles aren't tied to a place.** There are five (`super_admin, pastor, administrator,
+   finance_officer, member`), each applying church-wide. **These five stay as they are (D8).** What
+   narrows them is data the database already has: `branch_access` and leader assignments.
+
+Phase 0 fixes these three before any PRD feature is built.
+
+---
+
+## Decision register
+
+| ID | Decision | Proposed | Needed by | Status |
+|---|---|---|---|---|
+| D1 | Mobile app: native or web app | **An installable web app (PWA), built in this same Next.js project.** Members open it in their phone's browser and add it to their home screen. There are no app stores. Sessions use HttpOnly cookies, which PRD §3.1 allows for web. Web app limits and how we handle them: P22–P25. | Phase 0 | **Decided** (web app) |
+| D2 | Member sign-in | **Email and password, or Google**, the same as staff. **No phone sign-in.** | Phase 0 | **Decided** (no phone sign-in) |
+| D3 | Where access rules are enforced | **Postgres RLS is the one gatekeeper for every screen**, both the staff dashboard and the member app. The service-role key stays only in payment notifications, scheduled jobs and email sending. | Phase 0 | **Decided** (2026-12-26) |
+| D4 | Messaging provider | **Email only, through Resend**, plus push notifications and the in-app inbox for members who use the app. **No SMS or WhatsApp.** Guests who give no email get no automatic welcome; the follow-up pipeline (1.20) still assigns someone to call them. | Phase 1B | **Decided** (email only) |
+| D5 | Payment gateway | **Paystack** for dedicated virtual accounts, card and transfer checkout, and recurring giving. Monnify is the alternative. Check fees and whether the church qualifies for virtual accounts before signing. | Phase 2 (start sign-up in Phase 1) | Open (decide later) |
+| D6 | Bible translations | **KJV, stored in our own database and saved on the phone for offline reading** (public domain), plus **WEB** (public domain, modern English). Add NKJV, NIV and AMP only once each licence is signed. | Phase 1A | **Decided** (KJV and WEB) |
+| D7 | Church timezone | **Africa/Lagos**, kept as an organisation setting. Every scheduled job uses it; all timestamps are stored in UTC. | Phase 0 | **Decided** (Africa/Lagos) |
+| D8 | Roles | **Keep the five existing roles** (`church_role`: `super_admin, pastor, administrator, finance_officer, member`). No new roles and nothing renamed or moved. Narrower access comes from assignments: `branch_access` (which branches a pastor, administrator or finance officer covers), group leaders (`groups.leader_member_id`, `group_memberships.membership_role = 'leader'`) for cells and departments, and `branch_leader_assignments.leader_role` for branch duties such as follow-up head. See P1. | Phase 0 | **Decided** (keep the five roles) |
+| D9 | Hosting plan | **Supabase Pro**: point-in-time backups are needed once the finance ledger exists, and Pro adds session controls. Vercel for hosting. | Phase 0 | Open |
+| D10 | Code layout | **One Next.js app.** Public site at `/`, staff dashboard at `/admin`, member app at **`/app`** (its own route group and layout, and the home-screen start page). Shared logic such as the verse parser and video link reader lives in `src/lib`. | Phase 0 | **Decided** (`/app`) |
+
+---
+
+## Start now: slow approvals
+
+These involve third-party approvals that can take weeks. Start them now so they don't hold up later phases.
+
+| Item | Why | Needed by |
+|---|---|---|
+| App icon set (192 px, 512 px, and a "maskable" version) and a splash colour, in the church's branding | Home-screen install | Phase 0 |
+| Resend: verify the church's sending domain (DNS records) | Every email: sign-in, welcome, reminders | Phase 0 |
+| Payment gateway business verification and virtual-account approval | Giving | Phase 2 |
+| Bible licence enquiries (Biblica for NIV, HarperCollins for NKJV, Lockman for AMP), or API.Bible | Translation toggle | Phase 1A (KJV covers launch) |
+| Devotional writing plan: who writes, who approves, the first 60 days written ahead | Publishing every day from launch | Phase 1A |
+| Thermal label printer model for Kids' Church: it must print from a browser's normal print dialog | Pickup tags | Phase 3 |
+
+---
+
+## Pitfall register (proposed answers)
+
+| ID | Pitfall | Proposed answer | Confirm with | Phase |
+|---|---|---|---|---|
+| P1 | The PRD's workflows mention people its roles table doesn't (department heads, cell leaders, follow-up head and workers, moderators) | **Duties, not roles.** The five roles stay (D8). A *cell leader* or *department head* is the leader of a group whose category is `cell` or `department`. A *follow-up head* or *follow-up worker* is a `branch_leader_assignments` row with that `leader_role`. *Moderating* is done by pastors and administrators within their branches. A *worker* is a member of a department group. Any of these people can also be plain members. | Senior Pastor | 0 |
+| P2 | Giving accounts per *category* show what money is for but not *who* sent it, yet members must see their own giving history | **Mix of both.** (a) Category accounts stay the publicly announced numbers, for anyone including visitors. (b) Each member signed in to the app gets a **personal giving account** (one virtual account per member), and gifts to it are matched exactly. (c) Gifts made through the app are matched exactly. (d) For gifts to a category account, try to match the sender name and account to the member's saved "my bank details"; if no match, record the gift as anonymous. For personal-account gifts, the category comes from the keyword parser, defaulting to "General Offering", with unclear cases going to the review queue. | Finance Lead, Senior Pastor | 2 |
+| P3 | Cash counted at service isn't a bank record, so the "cannot be edited" rule can't apply to it the same way | A separate kind of record: **manual receipts**. Two counters record each count. Entries can be edited for 24 hours, every change is logged with old and new values, then the entry locks. A later step matches the bank deposit line to the counted total. Dashboards show bank and cash separately. | Finance Lead | 2 |
+| P4 | How a new app account connects to an existing member record | **Decided by the church (2026-12-26): no matching by hand; members sign up and get access to every member module straight away.** On each visit to the member app, `claim_member_record()` takes the login's confirmed email and matches it against `members.email`, ignoring capitals. **Exactly one unclaimed match:** linked. **Several matches:** linked to the one whose first and last name equal the sign-up name (ignoring capitals and spaces); if none or several do, a new record is made and staff get a non-blocking *possible duplicate* to review (Link requests), where they can move the login to the right record. Never linked to an arbitrary one, which could show someone another person's giving. **No match:** a new member record is made (status visitor, the church's first branch) and linked. **Unconfirmed email:** never linked. The church is the matches' church, else `organizations.signup_default`. Records are linked through the sign-in account ID (`profiles.user_id`), never by email alone. Members keep their own details up to date from the app, and staff see when they did. | — | 0, **Decided** |
+| P5 | "Pastoral-only" prayer requests: who exactly sees them? | Visible to pastors covering the member's branch (`pastor` with `branch_access` to it). Super Admins see them only when one is escalated. The cell's leader sees one only if the member ticks "share with my cell leader". Every view is logged. | Senior Pastor | 1B |
+| P6 | Children and teenagers (the #Youth forum tag, Kids' Church) | **Decided (2026-12-26): date of birth is not asked at sign-up.** It is collected in My details, and asked for before someone first posts in the community. **Under 13:** read-only in the community. **13–17:** can post only under Youth, and every post is approved before it appears. There is no private messaging anywhere, and none is planned. Parents enter Kids' Church records, with consent recorded (timestamp, wording version). Data protection (Nigeria's NDPA): privacy notice, consent for prayer and children's data, a named data protection contact, and retention rules (P20). | Senior Pastor, legal adviser | 1B, 3 |
+| P7 | Writing about 365 devotionals a year | A bulk import from a spreadsheet (one row per day, with a preview and checks before anything is saved). An editorial calendar shows gaps. Alerts go out when fewer than 14 approved days are queued. If a day has no approved devotional, the app shows the archive (it doesn't break). | Media lead | 1A |
+| P8 | "12:00 AM" and "7:00 AM" don't say which timezone | D7: one organisation timezone, applied when each job runs. | — | 0 |
+| P9 | NKJV, NIV and AMP are copyrighted | D6: launch with KJV and WEB, stored in our own database. The translation toggle shows only licensed versions. | Senior Pastor | 1A |
+| P10 | Changing the real database without its structure in the repo | Back up first. Pull the structure into migrations. From then on, **no structure changes in the Supabase dashboard**; changes go only through migrations, tested on staging. | Dev lead | 0 |
+| P11 | Offline submissions arriving twice or in the wrong order | The app generates each record's ID and an idempotency key, so the server accepts each submission only once. Private notes and highlights: the latest edit wins. Cell reports: one per cell per week; a second submission becomes a logged edit. | — | 0, 1B, 2 |
+| P12 | The same first-timer registered more than once | Check for duplicates by standardised phone number. A returning visitor raises the visit count and adds to their timeline instead of creating a new guest. | — | 1B |
+| P13 | Someone screenshots the check-in QR code and shares it | The QR token changes every 30 seconds and is signed by the server. Each member can check in once per service. An optional location check can follow if abuse appears. | — | 2 |
+| P14 | Missed or repeated payment notifications | Verify each notification's signature. Store each provider reference only once. A **nightly check against the provider's records** catches missed notifications. Alert when the totals disagree. | — | 2 |
+| P15 | "No role, not even Super Admin, can edit bank records," yet the database owner technically can | Database triggers reject UPDATE and DELETE on ledger amounts for every role. Each row also stores a **hash of the previous row**, so any direct tampering shows up. A nightly job checks the chain and alerts the trustees if it breaks. | Trustees | 2 |
+| P16 | "Needs Care" flagging people who simply weren't expected that week | Count only services or cells the member is expected at. Leave out members marked travelling or away. The flag needs enough check-in uptake to be meaningful; until then it uses cell reports only. | Branch pastors | 2–3 |
+| P17 | Identity check before sensitive actions on the web | Supabase MFA (authenticator app), with an emailed code as the fallback. Passkeys (Face ID or fingerprint through the browser) can be added later if Supabase supports them as a second factor by then. A check lasts 15 minutes. Finance and role-change policies require it in the database itself (`auth.jwt()->>'aal' = 'aal2'`). | — | 0 |
+| P18 | Remote sign-out for lost devices | A `devices` table (one row per device a person is signed in on). Super Admin "revoke" ends that person's sessions on the server and removes their notification tokens. The app's next token refresh fails and it signs out cleanly. | — | 1A |
+| P19 | ~~Waiting on WhatsApp template approval~~ | No longer applies: D4 is email only. | — | — |
+| P20 | How long data is kept | Guests who never join: personal details anonymised after 24 months. Prayer requests: deleted 12 months after closing. Kids' check-in logs: 24 months. Ledger: kept permanently (needed for audits). Access audit logs: 7 years. | Trustees | 1B–3 |
+| P21 | Measuring the success metrics | Usage tracking starts in Phase 0. Tracked: devotional opened and finished, streak days, notification opt-in, home-screen installs, unintended sign-outs, first-timer contact time, cell report on time, ledger items sorted automatically. | — | 0 |
+| P22 | On iPhone, a web app gets notifications only after it's added to the home screen (iOS 16.4 or later). Safari may also clear a website's saved data if the site isn't used for a while. | **The app helps members install it.** Android: a one-tap "Install app" button. iPhone: a short illustrated guide ("Share → Add to Home Screen"), shown until installed. The notification banner (1.2) asks for install first on iPhone. Track install rate as a KPI. Offline data is only a copy: the server holds the real data, so clearing it loses nothing that has been sent. | — | 0, 1A |
+| P23 | A web page can't open the phone's notification settings after a member said no (PRD §3.2, "denied-state recovery") | The banner detects the "blocked" state and shows **step-by-step instructions for the member's browser**. iPhone: Settings → Notifications → the app. Android Chrome: the lock icon → Permissions → Notifications. Once permission is granted, it hides itself automatically. | — | 1A |
+| P24 | A browser can't schedule a reminder on the phone by itself | **The server sends each reminder** as a push notification at the time the member chose (job runner, 0.16). Members without push permission get the reminder inside the app instead. | — | 1A |
+| P25 | iPhone browsers don't send queued offline items in the background | The queue is sent **when the app is opened or the connection returns**. Each item shows "waiting to send" until confirmed, so nothing looks saved when it isn't. | — | 0 |
+
+---
+
+## Phase 0: Foundation
+
+**Goal:** a safe, versioned and testable base, where every role sees exactly its own scope on web and
+phone browsers. Members see nothing new in this phase.
+
+**Needs:** D1, D2, D3, D7, D8, D9 and D10 confirmed.
+
+### 0A. Repo and environments
+| ID | Task | Done when |
+|---|---|---|
+| 0.1 | Back up production. Pull the existing structure into `supabase/migrations` as a baseline. Generate TypeScript types. | `supabase start` from scratch rebuilds the production structure, and the current dashboard runs against it |
+| 0.2 | Create a staging Supabase project and Vercel preview environment. Write a seed script for a sample church: 2 branches, 3 zones, 6 departments, 12 cells, 300 members. | Staging can be rebuilt from migrations and the seed with one command |
+| 0.3 | Code layout (D10): an `/app` route group for members with its own layout, next to `(site)` and `/admin` | A signed-in member lands on `/app`; staff still land on `/admin` |
+| 0.4 | CI checks on every pull request: lint, type check, migrations applied, RLS test suite | A pull request with a failing access test can't be merged |
+| 0.5 | Write the rule: structure changes go through migrations only (P10) | Rule in the README |
+
+### 0B. Identity and access
+| ID | Task | Done when |
+|---|---|---|
+| 0.6 | **Scope on the five roles (D8, P1):** `branch_access` decides which branches a pastor, administrator or finance officer covers (Super Admins cover all; no rows means the whole church, as today). Leader duties come from groups and `branch_leader_assignments`. No new roles, nothing moved. | Existing staff keep exactly the same access |
+| 0.7 | Church structure on existing tables: cells and departments are `groups` (category `cell` or `department`, a leader, members). Add `zones` and `areas`, with `groups.zone_id` and `groups.area_id`. Every table carries `organization_id` and `branch_id`. | The seed fills them; foreign keys and indexes are in place |
+| 0.8 | Access helper functions in SQL: `current_profile_id()`, `current_role()` (highest of the five), `covers_branch(branch_id)`, `leads_group(group_id)`, `can_see_member(member_id)`, `is_step_up()` | Unit-tested in SQL |
+| 0.9 | RLS policies on every existing and new table. Move the admin dashboard from the service-role key to the signed-in user's own database connection. | `grep service_role` finds only jobs, payment notifications and email sending |
+| 0.10 | **Role-by-role access tests:** a test user for each of the five roles (one church-wide, one limited to a branch), plus a group leader and a follow-up worker who are members; each table and action checked against the expected result | All pass in CI. This test matrix is the reference for what each role may do |
+| 0.11 | Member sign-in (D2): email and password, or Google. Reuses the staff setup through Resend (`docs/AUTH_SETUP.md`). Turnstile on sign-up. Records are linked by `profiles.user_id`, not by email lookup. The Google callback stops signing out people with no staff role; instead, only the dashboard is closed to them. | A member signs in by each method, in the phone browser and from the home-screen app; a member can't open `/admin`; staff sign-in is unchanged |
+| 0.12 | Account linking (P4, decided 2026-12-26): automatic on the first visit to `/app`; staff review possible duplicates on Link requests | Tested in SQL: one match links; no match makes a visitor record and links it; several matches link on the exact name or make a new record with a duplicate for staff; an unconfirmed email never links |
+| 0.13 | Session settings: rotating refresh tokens on, no inactivity timeout, `devices` table (P18). Production already has rotation on, no time box and no inactivity timeout (checked 2026-12-26) | Sessions last more than 90 days on staging |
+| 0.14 | Identity check before sensitive actions (P17): sign-up to an authenticator app, the emailed-code fallback, the 15-minute window, database policies that need `aal2` | Opening a finance table without the check returns nothing |
+
+### 0C. Platform services
+| ID | Task | Done when |
+|---|---|---|
+| 0.15 | `audit_log`: entries can be added but never changed or deleted (enforced by a trigger), written through `log_event(actor, action, target, meta)` | UPDATE and DELETE are rejected for every role |
+| 0.16 | Job runner: `pg_cron` places jobs in a `jobs` table; a worker (Supabase Edge Function) processes them. Jobs can safely run twice, retry with a delay, and run in the church's timezone (D7). | A test job runs at 00:00 Africa/Lagos and only once |
+| 0.17 | Notifications: `push_subscriptions` (one per browser or device), `notification_preferences` (Devotional, Live Service, Announcements, Department/Cell), `broadcasts` with checks on who may send to whom. Delivery by **Web Push** (VAPID keys, sent from the server). Expired subscriptions are removed. An in-app inbox is the backup. | A cell leader can't send to the whole church; opted-out categories aren't delivered |
+| 0.18 | Email layer (D4): one function that sends through Resend, a `message_templates` table, every send logged in the existing `email_deliveries` table, bounces and complaints recorded from Resend's webhook, and members' email opt-out (`members.email_opt_in`) respected | One function call sends a templated email, each send is logged, and an opted-out member gets nothing |
+| 0.19 | File storage: public and private R2 buckets, signed uploads, images compressed in the browser before upload | A 4 MB photo uploads at under 300 KB |
+| 0.20 | Usage tracking (P21): an `analytics_events` table, a small set of events, starter KPI queries | Events from the dashboard and the member app arrive |
+
+### 0D. Member app shell (installable web app)
+| ID | Task | Done when |
+|---|---|---|
+| 0.21 | **Install basics:** `app/manifest.ts` (name, icons, `display: standalone`, start page `/app`), the icon set, and a service worker that saves the app's screens for offline use. Install help (P22): a one-tap button on Android, a guide on iPhone. | Installs to the home screen on an iPhone and a low-cost Android phone, and opens full screen with no browser bar |
+| 0.22 | **Member app shell:** bottom tabs (Home, Media, Community, Me, plus a Leader tab shown by role), dark mode, a font-size setting | Usable one-handed at the largest font size |
+| 0.23 | **Offline and sessions:** offline storage in IndexedDB. An offline queue that sends saved items when the app opens or the connection returns (P11, P25). Sessions in HttpOnly cookies, refreshed by the server. **A failed request while offline never sends anyone to the login page.** Error reporting. | Two days in airplane mode, then back online: still signed in, and queued items are sent |
+| 0.24 | **My details** (added 2026-12-26 at the church's request): members keep their own name, phone, birthday, address and email preference up to date from Me. Email, status, branch and church dates stay staff-only. The change shows in the dashboard straight away. | A member changes their phone in the app and staff see it, marked "Updated by the member", on the member page |
+
+**Exit criteria for Phase 0**
+
+- [ ] Every role's test user, in both the staff dashboard and the member app, sees exactly the expected data (the 0.10 suite passes).
+- [ ] Nothing in the app code uses the service-role key except jobs, payment notifications and email sending.
+- [ ] A staging rebuild from migrations and seed works in one command.
+- [ ] The existing dashboard works as before on the new roles.
+
+---
+
+## Phase 1A: The daily habit (first launch members see)
+
+**Goal:** members open the app every day for the devotional and sermons, and nobody is ever
+signed out against their will.
+
+**Needs:** Phase 0 exit criteria. D6 settled. The first 60 days of devotionals written (P7).
+
+| ID | Task | Done when |
+|---|---|---|
+| 1.1 | Session persistence checks. Scripted scenarios: access token expired while offline, killing the app mid-refresh, a revoked device (P18). | No forced sign-out in any scenario |
+| 1.2 | **Notification soft-ask banner** on Home and Devotional. On an iPhone where the app isn't installed yet, the banner first asks the member to add it to the home screen (P22). Pressing "Turn On" shows the browser's permission prompt. If the member blocked notifications before, it shows step-by-step instructions for their browser (P23). The banner hides automatically once allowed. Toggles for each category in Me > Notifications. | No system prompt on first launch, and opt-in is tracked |
+| 1.3 | **Devotional content model and admin:** topic, memory verse, Bible reading, exhortation, prayer point or declaration, further reading, optional audio (stored in R2). Steps: Draft → Pastoral Approval → Scheduled → publishes automatically at 00:00 (job runner). | Nobody publishes without a pastor's or Super Admin's approval; publishing happens on time |
+| 1.4 | **Bulk import** from a spreadsheet: checks, a preview, conflicts by date shown. **Editorial calendar** with a gap alert below 14 days (P7). | Importing a month takes under 5 minutes |
+| 1.5 | **Bible passages:** a shared reference parser (`Jn 3:16-18`, `1 Cor. 13`, ranges, lists). KJV and WEB stored in our database, with the books in this week's readings saved for offline use. A pop-up passage panel with a translation toggle showing licensed versions only (D6). | The parser passes 200 test references |
+| 1.6 | **Reader:** the PRD layout, an audio player at the top, the font setting, dark mode, the next **7 days saved for offline use**, keyword and topic search of the archive | The reader works offline for the next 7 days |
+| 1.7 | **Study tools:** highlights, bookmarks and private notes linked to a date. Saved on the device first, then synced (latest edit wins). | Notes survive closing the app, and come back on a new phone or after the browser is cleared, once the member signs in |
+| 1.8 | **Share cards:** church-branded memory verse or quote images, sized 9:16 for WhatsApp Status and Instagram Stories, made in the browser. Shared through the phone's own share menu (Web Share API), with a download as the fallback. | Share from the app in one tap on iPhone and Android |
+| 1.9 | **Reminders and streaks:** morning reminders **sent by the server as push notifications** at the time each member chooses (P24). Streaks are counted on the server from "finished reading" events, in the church timezone. | A streak survives a reading done offline that syncs later |
+| 1.10 | **Sermon library:** paste any link or embed code; the system reads the video ID for YouTube (watch, youtu.be, shorts, embed, live) and Vimeo (including private links). A step-by-step guide sits beside the input. Privacy-enhanced YouTube embeds and the Vimeo player. An **Open on YouTube/Vimeo** button. Series, speaker and tags. Resume where the member stopped. The public `/sermons` page uses the same data. | 30 test URLs are read correctly; playback resumes within 5 seconds of where it stopped |
+| 1.11 | **Home screen:** today's devotional, the latest sermon, announcements pinned by role and scope | Each scope sees only its own pinned items |
+| 1.12 | **Admin: roles, branch access and devices.** Assign one of the five roles and the branches it covers; view devices and revoke them. Both need the identity check and are logged. | Every role change appears in `audit_log` |
+| 1.13 | Beta with about 50 members (a mix of iPhone and Android) for two weeks, then open to the whole church: announced from the pulpit, with a QR code to the install page | Exit criteria below met |
+
+**Exit criteria for Phase 1A**
+
+- [ ] Zero unintended sign-outs in the beta, measured by the analytics event.
+- [ ] Every day of the beta published at 00:00 without anyone acting.
+- [ ] Daily devotional users, streaks, notification opt-in rate and home-screen install rate visible on a KPI page.
+- [ ] Usable on a low-cost Android phone (2 GB RAM) on 3G: devotional opens in under 2 seconds once cached.
+
+---
+
+## Phase 1B: Community and essential admin
+
+**Goal:** a safe, moderated community, and no more paper slips for first-timers.
+
+**Needs:** Phase 1A live. The church's sending domain verified in Resend.
+P5, P6 and P12 confirmed.
+
+| ID | Task | Done when |
+|---|---|---|
+| 1.14 | **Forum core:** posts (text, images, links), threaded comments, reactions (Amen, Like), tags defined by admins, filtering by tag | Images compressed (0.19); list loads lazily |
+| 1.15 | **Moderation:** report a post, a moderation queue, pin, lock, remove, mute a member. Approval before posting for under-18s (P6). Every action logged. | Pastors and administrators moderate only within the branches they cover |
+| 1.16 | **Campaigns:** title, banner, start and end dates, a dedicated tag, posting mode (leaders only, or open). Pinned at the top of the forum with "Day X of N". Moved to a searchable **Past Campaigns** archive automatically by a job. | A campaign archives itself the day after it ends |
+| 1.17 | **Prayer Wall and Testimonies** (brought forward from Phase 2): private (pastoral-only, P5) or public requests. Testimonies go through the moderation queue. | Private requests can't be seen by anyone outside the P5 rules (access test added) |
+| 1.18 | **First-timer capture:** a public QR self-registration page with Turnstile spam protection, and a 15-second usher form that works offline. Name, phone, email (optional), area, prayer request, first-timer or new convert. Duplicate check (P12). | 20 forms filled offline all sync with no duplicates |
+| 1.19 | **Automatic assignment and welcome:** a welcome email goes out if the guest gave an email (D4: no SMS or WhatsApp). Guests are assigned to the leader of the nearest cell by area, or else round-robin to the branch's follow-up workers (`branch_leader_assignments`). The 48-hour deadline starts. | Welcome email sent in under 1 minute; assignment rules tested |
+| 1.20 | **Follow-up pipeline:** a board (Captured → Called → Visited → Joined Cell → Foundation School → Integrated). If a guest isn't marked Called within 48 hours, an alert goes to the branch's follow-up head (`branch_leader_assignments.leader_role = 'follow_up_head'`). Reassignment. | The escalation job fires at 48 hours on staging |
+| 1.21 | **Spiritual milestones:** decision for Christ, water baptism, Holy Spirit baptism, Foundation School progress, worker ordination, on each member's timeline | Shown on the member's profile in the admin dashboard |
+| 1.22 | **Basic document vault:** private R2 storage, expiring download links, a minimum role per document, versions, categories (constitution, workers' manual, bulletin, SOP, minutes). Each download logged. | A member can't fetch a workers' manual even with its direct link |
+
+**Exit criteria for Phase 1B**
+
+- [ ] KPI: share of first-timers contacted within 48 hours is reported weekly.
+- [ ] The paper first-timer slip is retired at one service with no lost entries.
+- [ ] Moderation queue response time is under 24 hours during a pilot campaign.
+
+---
+
+## Phase 2: Operations and finance
+
+**Goal:** no more manual collation of cell, attendance and roster data, and bank income
+recorded automatically in a ledger that can't be altered.
+
+**Needs:** Phase 1B live. D5 signed, with gateway verification complete. P2, P3, P13–P16 confirmed.
+Build in this order, because each step uses the one before.
+
+### 2A. Cell and House Fellowship engine
+| ID | Task | Done when |
+|---|---|---|
+| 2.1 | Cell rosters (from 0.7); leader tools in the member app's Leader tab | A cell's leader sees only their own cell |
+| 2.2 | **60-second weekly report:** tap to mark attendance from the roster, number of first-timers, cell offering, pastoral concerns. Works offline; one report per cell per week (P11). | Report submitted in under 60 seconds in a timed test |
+| 2.3 | **Live dashboards:** zone, branch and senior-pastor summaries built from database views | Totals match the raw reports exactly |
+| 2.4 | **Reminders for overdue reports:** a job sends reminders after the deadline (deadline is a church setting) | Reminder sent once per missed deadline |
+
+### 2B. Attendance
+| ID | Task | Done when |
+|---|---|---|
+| 2.5 | **QR check-in** with a rotating, signed code (P13), building on the existing `attendance_sessions` and `attendance_records` | A screenshot of the code is rejected after 30 seconds |
+| 2.6 | **Usher headcount mode:** a single screen of counters for men, women, youth, children, first-timers and cars | Works offline and syncs once |
+
+### 2C. Duty rosters
+| ID | Task | Done when |
+|---|---|---|
+| 2.7 | Department leaders schedule workers across services and events | No worker booked twice for the same time slot |
+| 2.8 | Workers Accept or Request Swap. The department's leader is told immediately of declines. A reminder goes out 24 hours before the service. | Notifications arrive by push, with email as the fallback |
+
+### 2D. Events
+| ID | Task | Done when |
+|---|---|---|
+| 2.9 | Custom registration fields (bus pickup, accommodation, T-shirt size), capacity limits, a waitlist | Registration closes when capacity is reached |
+| 2.10 | QR event passes that work offline, and a scanner for staff | Pass works on a phone with no signal |
+| 2.11 | Paid RSVPs through the gateway checkout (after 2.12) | A paid event takes payment on staging |
+
+### 2E. Giving and the finance ledger
+| ID | Task | Done when |
+|---|---|---|
+| 2.12 | Gateway integration (D5): checkout for one-time and recurring gifts in the categories Tithe, Offering, Welfare, Building, Missions and Special Seeds. Digital receipts. | Test gifts produce receipts |
+| 2.13 | **Virtual accounts:** one per category for the public numbers, one per member for personal giving (P2) | Account numbers are shown in the app and on the Give page |
+| 2.14 | **Payment notification intake:** signature check, each reference stored once, the amount, sender, time and remark written into `ledger_entries`. **Nightly check** against the provider's records (P14). | Missed notifications recovered by the nightly check |
+| 2.15 | **Lock the ledger** (P15): triggers block changes to amounts and deletions for every role, a hash chain links the rows, nightly chain checks run, and only categories and notes can be added | Edit attempts as each role, including Super Admin, are rejected and logged |
+| 2.16 | **Keyword parser** (keywords set by finance) and a **review queue for unsorted transfers**, sorted in one click by a finance officer | Share sorted automatically shows on the KPI page |
+| 2.17 | **Manual receipts for cash** (P3): two counters, a 24-hour edit window, then locked | An edit after 24 hours is rejected |
+| 2.18 | **Who sees what in finance** (PRD §5.1), mapped to the five roles: Senior Pastor and trustees are `super_admin`, the finance lead is `finance_officer`, a branch pastor is `pastor`, and department and cell leaders are group leaders. Enforced in RLS. Finance menus hidden from roles that can't use them. Each cell sees only its own offerings. | The access tests cover every cell of the §5.1 table |
+| 2.19 | **Finance guardrails:** the identity check before opening Finance (P17); an access log of each view, categorisation and export, readable by super admins and trustees only; **donor masking** ("Donor #1042") | The log records user, time and action for every view |
+| 2.20 | Member giving history and receipts; finance exports for finance officers | A member sees only their own gifts |
+| 2.21 | Move the existing manual `giving_records` into the new model (as historical manual receipts) | Totals before and after the move match |
+
+**Exit criteria for Phase 2**
+
+- [ ] On-time cell report rate is tracked. Manual Excel collation is retired in one branch.
+- [ ] Finance checks the ledger against the bank statement for one full month with no differences.
+- [ ] A review of finance visibility by role, signed off by the Senior Pastor and Finance Lead.
+
+---
+
+## Phase 3: Scale and advanced features
+
+**Goal:** many branches, child safety, and retention insight.
+
+| ID | Task | Done when |
+|---|---|---|
+| 3.1 | **Kids' Church check-in and pickup:** link parents and children, consent recorded (P6). Each check-in gets a unique pickup code, with an optional thermal label. A child is released only when the code matches, and each release is logged. | A wrong or reused code is rejected; logs are kept 24 months (P20) |
+| 3.2 | Label printing from the browser: a label-sized print page sent to the printer chosen in "Start now", from a check-in tablet | A label prints in under 3 seconds |
+| 3.3 | **Multi-branch dashboards** for the Senior Pastor and trustees | Branch totals add up exactly to the church-wide total |
+| 3.4 | **Retention analytics:** cohort return rates, the first-timer → integrated member funnel, devotional retention | Reviewed monthly by leadership |
+| 3.5 | **More automation rules** (PRD §2.5): "Needs Care" after 3 missed meetings (P16), 7:00 AM birthday and anniversary greetings plus an alert to the cell's leader, roster reminders. Later, an admin screen for building rules. | Each rule fires exactly once per trigger on staging |
+| 3.6 | Data retention jobs (P20) | Anonymisation runs, and each run is logged |
+
+**Exit criteria for Phase 3**
+
+- [ ] A second branch is added with no code changes.
+- [ ] Kids' Church paper tags retired.
+
+---
+
+## Applies to every phase
+
+**Definition of done for any task**
+- Database policies and access tests are written for each new table.
+- Every sensitive action calls `log_event`.
+- Offline behaviour is defined (works offline, sent later, or shows clearly that it needs a connection).
+- Usage events are added where a KPI depends on them.
+- Works with dark mode and the largest font setting.
+- Tested on a low-cost Android phone.
+
+**Release flow:** pull request → CI (lint, types, migrations, access tests) → staging → production.
+There's no app store review: members get each update the next time they open the app. The service
+worker must therefore show a "new version, tap to refresh" message, so nobody stays on old screens.
+
+**Security baseline (PRD §7):** encrypted connections (TLS) everywhere, encrypted storage in Supabase
+and R2, secrets kept out of the client, the service-role key on the server only (D3), and an access
+review at the end of each phase.
+
+## How PRD success metrics map to phases
+
+| KPI | Tracked from | Source |
+|---|---|---|
+| Daily devotional users, streak length | 1A | `analytics_events`, streak table |
+| Notification opt-in, zero unintended sign-outs | 1A | Analytics events (0.20) |
+| First-timers contacted within 48 hours | 1B | Follow-up pipeline timestamps |
+| On-time cell reports, less manual reporting | 2A | `cell_reports` compared with deadlines |
+| Bank income sorted automatically | 2E | Ledger: share sorted automatically vs by hand |

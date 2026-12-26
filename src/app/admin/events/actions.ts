@@ -3,14 +3,16 @@
 import { revalidatePath } from "next/cache";
 import { actionContext, audit, backTo, num, text } from "@/lib/actions";
 import { can } from "@/lib/permissions";
+import { lagosLocalToIso } from "@/lib/lagos-time";
 
 const HREF = "/admin/events";
 
 export async function createEvent(form: FormData) {
   const { profile, db } = await actionContext(HREF, can.manageEvents);
   const title = text(form, "title");
-  const startsAt = text(form, "starts_at");
-  if (!title || !startsAt) backTo(HREF, { error: "Title and start time are required." });
+  const startsAt = lagosLocalToIso(text(form, "starts_at"));
+  if (!title || startsAt === null) backTo(HREF, { error: "Title and start time are required." });
+  if (!startsAt) backTo(HREF, { error: "Enter a valid start time." });
 
   const capacity = num(form, "capacity");
   const { data, error } = await db
@@ -20,7 +22,7 @@ export async function createEvent(form: FormData) {
       branch_id: profile.branchId,
       title,
       description: text(form, "description"),
-      starts_at: new Date(startsAt).toISOString(),
+      starts_at: startsAt,
       location: text(form, "location"),
       capacity: capacity && capacity > 0 ? capacity : null,
       rsvp_enabled: form.get("rsvp_enabled") === "on",

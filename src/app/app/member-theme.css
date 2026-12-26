@@ -1,0 +1,67 @@
+/*
+ * Dark mode for the member app only (roadmap 0.22). The theme colours are CSS variables
+ * (globals.css), so redefining them on the shell's wrapper recolours everything inside it.
+ * data-theme="system" follows the phone; "dark" and "light" are the member's own choice.
+ */
+.member-app[data-theme="dark"] {
+  --background: #0b1220;
+  --foreground: #e8edf4;
+  --muted: #a1abba;
+  --card: #141d2f;
+  --surface: #0b1220;
+  --border: #27324a;
+  --navy: #1f2d4a;
+  --navy-foreground: #ffffff;
+  --accent: #ffe1a8;
+  --accent-dark: #c9a660;
+  --accent-foreground: #101b30;
+  --accent-ink: #f0c879;
+  --orange: #f29a55;
+  --success: #52c787;
+  --warning: #e6b155;
+  --danger: #f2786d;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  .member-app[data-theme="system"] {
+    --background: #0b1220;
+    --foreground: #e8edf4;
+    --muted: #a1abba;
+    --card: #141d2f;
+    --surface: #0b1220;
+    --border: #27324a;
+    --navy: #1f2d4a;
+    --navy-foreground: #ffffff;
+    --accent: #ffe1a8;
+    --accent-dark: #c9a660;
+    --accent-foreground: #101b30;
+    --accent-ink: #f0c879;
+    --orange: #f29a55;
+    --success: #52c787;
+    --warning: #e6b155;
+    --danger: #f2786d;
+    color-scheme: dark;
+  }
+}
+
+.member-app {
+  background: var(--surface);
+  color: var(--foreground);
+}
+
+/* The black logo on light screens, the white one on dark. */
+.member-app[data-theme="dark"] .logo-on-light {
+  display: none;
+}
+.member-app[data-theme="dark"] .logo-on-dark {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  .member-app[data-theme="system"] .logo-on-light {
+    display: none;
+  }
+  .member-app[data-theme="system"] .logo-on-dark {
+    display: block;
+  }
+}

@@ -1,20 +1,30 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { LucideIcon } from "lucide-react";
+import { Cake, CalendarCheck, Flame, Lock, Mail, MailCheck, MailX, MapPin, Phone, Plus, UserRound, UsersRound } from "lucide-react";
 import { requireAccess } from "@/lib/auth";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { can } from "@/lib/permissions";
 import { firstParam, formatShortDate } from "@/lib/format";
 import { addToGroup, savePastoralNotes, updateMemberStatus } from "../actions";
-import { Badge, Card, Flash, PageHeader, SelectField, SubmitButton, TextAreaField } from "@/components/admin/ui";
+import { StatusPill } from "../status";
+import { Card, EmptyState, Flash, PageHeader, SelectField, SubmitButton, TextAreaField } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "Member" };
 
-function Detail({ label, value }: { label: string; value: string | null | undefined }) {
+function Detail({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: React.ReactNode }) {
   return (
-    <div>
-      <dt className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</dt>
-      <dd className="mt-1 text-sm text-foreground">{value || "Not provided"}</dd>
+    <div className="flex gap-3">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface text-muted">
+        <Icon className="h-4 w-4" aria-hidden />
+      </span>
+      <div className="min-w-0">
+        <dt className="text-xs font-medium text-muted">{label}</dt>
+        <dd className="mt-0.5 break-words text-sm text-foreground">
+          {value || <span className="text-muted">Not provided</span>}
+        </dd>
+      </div>
     </div>
   );
 }
@@ -29,7 +39,7 @@ export default async function MemberPage({
   const profile = await requireAccess("/admin/members");
   const { id } = await params;
   const sp = await searchParams;
-  const db = createAdminClient();
+  const db = await createClient();
 
   const { data: member } = await db
     .from("members")
@@ -42,7 +52,7 @@ export default async function MemberPage({
   const canManage = can.manageMembers.includes(profile.role);
   const canNotes = can.pastoralNotes.includes(profile.role);
 
-  const [{ data: memberships }, { data: allGroups }, { data: attendance }] = await Promise.all([
+  const [{ data: memberships }, { data: allGroups }, { data: attendance }, { data: notes }] = await Promise.all([
     db.from("group_memberships").select("membership_role, groups(id, name)").eq("member_id", id).is("ended_at", null),
     canManage
       ? db.from("groups").select("id, name").eq("organization_id", profile.organizationId).eq("is_active", true).order("name")
@@ -53,115 +63,194 @@ export default async function MemberPage({
       .eq("member_id", id)
       .order("created_at", { ascending: false })
       .limit(8),
+    canNotes
+      ? db.from("member_pastoral_notes").select("notes").eq("member_id", id).maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
 
   const address = [member.address_line_1, member.city, member.region, member.country].filter(Boolean).join(", ");
+  const fullName = `${member.first_name} ${member.last_name}`;
+  const initials = `${member.first_name?.[0] ?? ""}${member.last_name?.[0] ?? ""}`.toUpperCase();
+  const groupList = (memberships ?? [])
+    .map((m) => ({ role: m.membership_role, group: Array.isArray(m.groups) ? m.groups[0] : m.groups }))
+    .filter((m) => m.group);
+  const joinedGroupIds = new Set(groupList.map((m) => m.group!.id));
+  const addable = (allGroups ?? []).filter((g) => !joinedGroupIds.has(g.id));
+  const visits = attendance ?? [];
 
   return (
     <>
-      <PageHeader
-        title={`${member.first_name} ${member.last_name}`}
-        description={member.join_date ? `Joined ${formatShortDate(member.join_date)}` : undefined}
-        action={<Badge tone={member.membership_status === "active" ? "success" : "neutral"}>{member.membership_status}</Badge>}
-      />
+      <PageHeader back={{ href: "/admin/members", label: "Members" }} title={fullName} />
       <Flash error={firstParam(sp.error)} notice={firstParam(sp.notice)} />
+
+      <section className="mb-6 overflow-hidden rounded-xl border border-border bg-card">
+        <div className="h-16 bg-navy" aria-hidden />
+        <div className="flex flex-col gap-4 px-5 pb-5 sm:flex-row sm:items-end">
+          <span className="-mt-8 flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border-4 border-card bg-accent text-2xl font-bold text-accent-foreground">
+            {initials || "?"}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-semibold text-foreground">
+                {fullName}
+                {member.preferred_name && <span className="font-normal text-muted"> ({member.preferred_name})</span>}
+              </h2>
+              <StatusPill status={member.membership_status} />
+            </div>
+            <p className="mt-0.5 text-sm text-muted">
+              {member.join_date ? `Joined ${formatShortDate(member.join_date)}` : "Join date not recorded"}
+              {member.decision_date && ` · Gave their life to Christ ${formatShortDate(member.decision_date)}`}
+              {member.self_updated_at && (
+                <span className="font-medium text-accent-ink"> · Updated by the member {formatShortDate(member.self_updated_at)}</span>
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {member.phone && (
+              <a
+                href={`tel:${member.phone.replace(/[^\d+]/g, "")}`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-surface"
+              >
+                <Phone className="h-4 w-4 text-muted" aria-hidden />
+                Call
+              </a>
+            )}
+            {member.email && (
+              <a
+                href={`mailto:${member.email}`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-surface"
+              >
+                <Mail className="h-4 w-4 text-muted" aria-hidden />
+                Email
+              </a>
+            )}
+          </div>
+        </div>
+      </section>
 
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           <Card title="Profile">
-            <dl className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              <Detail label="Preferred name" value={member.preferred_name} />
-              <Detail label="Phone" value={member.phone} />
-              <Detail label="Email" value={member.email} />
-              <Detail label="Date of birth" value={member.date_of_birth && formatShortDate(member.date_of_birth)} />
-              <Detail label="Address" value={address} />
-              <Detail label="Emails" value={member.email_opt_in ? "Opted in" : "Opted out"} />
+            <dl className="grid gap-5 sm:grid-cols-2">
+              <Detail icon={Phone} label="Phone" value={member.phone} />
+              <Detail icon={Mail} label="Email" value={member.email} />
+              <Detail icon={Cake} label="Date of birth" value={member.date_of_birth && formatShortDate(member.date_of_birth)} />
+              <Detail icon={MapPin} label="Address" value={address} />
+              <Detail
+                icon={member.email_opt_in ? MailCheck : MailX}
+                label="Church emails"
+                value={member.email_opt_in ? "Happy to receive them" : "Opted out"}
+              />
+              {member.decision_date ? (
+                <Detail icon={Flame} label="Decision for Christ" value={formatShortDate(member.decision_date)} />
+              ) : (
+                <Detail icon={UserRound} label="Preferred name" value={member.preferred_name} />
+              )}
             </dl>
           </Card>
 
-          {canNotes && (
-            <Card title="Pastoral notes (private)">
-              <form action={savePastoralNotes} className="space-y-3">
-                <input type="hidden" name="id" value={member.id} />
-                <TextAreaField label="Notes" name="pastoral_notes" rows={4} defaultValue={member.pastoral_notes ?? ""} />
-                <SubmitButton>Save notes</SubmitButton>
-              </form>
-            </Card>
-          )}
-
-          <Card title="Recent attendance">
-            {(attendance ?? []).length === 0 ? (
-              <p className="text-sm text-muted">No attendance recorded yet.</p>
+          <Card title="Recent attendance" description={visits.length > 0 ? `Last ${visits.length} check-ins.` : undefined} flush>
+            {visits.length === 0 ? (
+              <EmptyState icon={CalendarCheck} text="No attendance recorded yet." />
             ) : (
-              <ul className="divide-y divide-border text-sm">
-                {(attendance ?? []).map((a, i) => {
+              <ul className="divide-y divide-border">
+                {visits.map((a, i) => {
                   const s = Array.isArray(a.attendance_sessions) ? a.attendance_sessions[0] : a.attendance_sessions;
                   return (
-                    <li key={i} className="flex justify-between py-2">
-                      <span className="text-foreground">{s?.title}</span>
-                      <span className="text-muted">{formatShortDate(s?.session_date)}</span>
+                    <li key={i} className="flex items-center gap-3 px-5 py-2.5 text-sm">
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-success" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate text-foreground">{s?.title}</span>
+                      <span className="shrink-0 text-muted">{formatShortDate(s?.session_date)}</span>
                     </li>
                   );
                 })}
               </ul>
             )}
           </Card>
+
+          {canNotes && (
+            <Card
+              title="Pastoral notes"
+              description={
+                <span className="inline-flex items-center gap-1">
+                  <Lock className="h-3.5 w-3.5" aria-hidden />
+                  Private. Only pastoral staff can see these.
+                </span>
+              }
+            >
+              <form action={savePastoralNotes} className="space-y-3">
+                <input type="hidden" name="id" value={member.id} />
+                <TextAreaField label="Notes" name="pastoral_notes" rows={5} defaultValue={notes?.notes ?? ""} />
+                <SubmitButton variant="secondary">Save notes</SubmitButton>
+              </form>
+            </Card>
+          )}
         </div>
 
         <div className="space-y-6">
-          <Card title="Groups">
-            {(memberships ?? []).length === 0 ? (
-              <p className="text-sm text-muted">Not in any group.</p>
-            ) : (
-              <ul className="space-y-2 text-sm">
-                {(memberships ?? []).map((m, i) => {
-                  const g = Array.isArray(m.groups) ? m.groups[0] : m.groups;
-                  return (
-                    <li key={i}>
-                      <Link href="/admin/groups" className="font-medium text-foreground hover:text-accent-ink">
-                        {g?.name}
-                      </Link>
-                      <span className="ml-2 text-muted">{m.membership_role}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {canManage && (allGroups ?? []).length > 0 && (
-              <form action={addToGroup} className="mt-5 space-y-3 border-t border-border pt-5">
-                <input type="hidden" name="member_id" value={member.id} />
-                <SelectField
-                  label="Add to group"
-                  name="group_id"
-                  required
-                  placeholder="Select"
-                  options={(allGroups ?? []).map((g) => ({ value: g.id, label: g.name }))}
-                />
-                <SubmitButton>Add</SubmitButton>
-              </form>
-            )}
-          </Card>
-
           {canManage && (
             <Card title="Membership status">
-              <form action={updateMemberStatus} className="space-y-3">
+              <form action={updateMemberStatus} className="flex items-end gap-3">
                 <input type="hidden" name="id" value={member.id} />
-                <SelectField
-                  label="Status"
-                  name="membership_status"
-                  defaultValue={member.membership_status}
-                  options={[
-                    { value: "active", label: "Active" },
-                    { value: "visitor", label: "Visitor" },
-                    { value: "inactive", label: "Inactive" },
-                    { value: "transferred", label: "Transferred" },
-                    { value: "deceased", label: "Deceased" },
-                  ]}
-                />
-                <SubmitButton>Update</SubmitButton>
+                <div className="flex-1">
+                  <SelectField
+                    label="Status"
+                    name="membership_status"
+                    defaultValue={member.membership_status}
+                    options={[
+                      { value: "active", label: "Active" },
+                      { value: "visitor", label: "Visitor" },
+                      { value: "inactive", label: "Inactive" },
+                      { value: "transferred", label: "Transferred" },
+                      { value: "deceased", label: "Deceased" },
+                    ]}
+                  />
+                </div>
+                <SubmitButton variant="secondary">Update</SubmitButton>
               </form>
             </Card>
           )}
+
+          <Card title="Groups">
+            {groupList.length === 0 ? (
+              <p className="flex items-center gap-2 text-sm text-muted">
+                <UsersRound className="h-4 w-4" aria-hidden />
+                Not in any group yet.
+              </p>
+            ) : (
+              <ul className="flex flex-wrap gap-2">
+                {groupList.map((m) => (
+                  <li key={m.group!.id}>
+                    <Link
+                      href="/admin/groups"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-sm font-medium text-foreground hover:border-accent-dark"
+                    >
+                      {m.group!.name}
+                      {m.role && m.role !== "member" && <span className="text-xs capitalize text-muted">· {m.role}</span>}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {canManage && addable.length > 0 && (
+              <form action={addToGroup} className="mt-5 flex items-end gap-3 border-t border-border pt-5">
+                <input type="hidden" name="member_id" value={member.id} />
+                <div className="min-w-0 flex-1">
+                  <SelectField
+                    label="Add to group"
+                    name="group_id"
+                    required
+                    placeholder="Choose a group"
+                    options={addable.map((g) => ({ value: g.id, label: g.name }))}
+                  />
+                </div>
+                <SubmitButton variant="secondary">
+                  <Plus className="h-4 w-4" aria-hidden />
+                  Add
+                </SubmitButton>
+              </form>
+            )}
+          </Card>
         </div>
       </div>
     </>

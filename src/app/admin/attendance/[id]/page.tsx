@@ -1,15 +1,33 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Check, Search, UserPlus, Users, UserRoundCheck, X } from "lucide-react";
 import { requireAccess } from "@/lib/auth";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { searchTerm } from "@/lib/actions";
 import { can } from "@/lib/permissions";
 import { firstParam, formatShortDate } from "@/lib/format";
 import { checkIn, guestCheckIn, undoCheckIn } from "../actions";
-import { Card, Field, Flash, PageHeader, SubmitButton, inputClass } from "@/components/admin/ui";
+import { Badge, Card, EmptyState, Field, Flash, PageHeader, SubmitButton, buttonClass } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "Check-in" };
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?";
+}
+
+function Avatar({ name, guest }: { name: string; guest?: boolean }) {
+  return (
+    <span
+      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+        guest ? "bg-orange/15 text-accent-ink" : "bg-accent/60 text-accent-foreground"
+      }`}
+    >
+      {initials(name)}
+    </span>
+  );
+}
 
 export default async function ServiceCheckInPage({
   params,
@@ -22,7 +40,7 @@ export default async function ServiceCheckInPage({
   const { id } = await params;
   const sp = await searchParams;
   const q = searchTerm(firstParam(sp.q));
-  const db = createAdminClient();
+  const db = await createClient();
 
   const { data: session } = await db
     .from("attendance_sessions")
@@ -54,55 +72,94 @@ export default async function ServiceCheckInPage({
   }
 
   const canEdit = can.manageServices.includes(profile.role);
+  const list = (present ?? []).map((p) => {
+    const m = Array.isArray(p.members) ? p.members[0] : p.members;
+    return {
+      id: p.id,
+      name: m ? `${m.first_name} ${m.last_name}` : (p.guest_name ?? "Guest"),
+      kind: !m ? ("guest" as const) : m.membership_status === "visitor" ? ("visitor" as const) : ("member" as const),
+      at: p.check_in_at as string | null,
+    };
+  });
+  const members = list.filter((p) => p.kind === "member").length;
+  const newcomers = list.length - members;
 
   return (
     <>
       <PageHeader
+        back={{ href: "/admin/attendance", label: "Attendance & Services" }}
         title={session.title}
-        description={`${formatShortDate(session.session_date)} · ${present?.length ?? 0} checked in`}
+        description={formatShortDate(session.session_date)}
         action={
-          <Link href="/admin/members/new" className="text-sm font-semibold text-accent-ink hover:text-foreground">
+          <Link href="/admin/members/new" className={buttonClass("secondary")}>
+            <UserPlus className="h-4 w-4" aria-hidden />
             Register a visitor
           </Link>
         }
       />
       <Flash error={firstParam(sp.error)} notice={firstParam(sp.notice)} />
 
+      <div className="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
+        <Count label="Checked in" value={list.length} strong />
+        <Count label="Members" value={members} />
+        <Count label="Visitors & guests" value={newcomers} />
+      </div>
+
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           {canEdit && (
-            <Card title="Check someone in">
-              <form className="flex gap-3">
-                <input
-                  name="q"
-                  defaultValue={q}
-                  placeholder="Search by name or phone"
-                  className={`${inputClass} mt-0`}
-                  autoFocus
-                />
-                <button type="submit" className="rounded-lg bg-navy px-5 py-2.5 text-sm font-semibold text-white">
+            <Card title="Check someone in" description="Search the directory by name or phone number.">
+              <form role="search" className="flex gap-2">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+                  <input
+                    type="search"
+                    name="q"
+                    defaultValue={q}
+                    placeholder="Search by name or phone"
+                    aria-label="Search members"
+                    autoFocus
+                    className="h-11 w-full rounded-lg border border-border bg-surface pl-9 pr-3 text-sm text-foreground placeholder:text-muted focus:border-accent-dark focus:bg-card focus:outline-none focus:ring-2 focus:ring-accent/60"
+                  />
+                </div>
+                <button type="submit" className={buttonClass("primary")}>
                   Search
                 </button>
               </form>
 
               {q && (
-                <ul className="mt-4 divide-y divide-border text-sm">
-                  {results.length === 0 && <li className="py-3 text-muted">No one found.</li>}
+                <ul className="mt-4 divide-y divide-border rounded-lg border border-border">
+                  {results.length === 0 && (
+                    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm text-muted">
+                      No one found for “{q}”.
+                      <Link href="/admin/members/new" className="font-semibold text-accent-ink hover:text-foreground">
+                        Register them
+                      </Link>
+                    </li>
+                  )}
                   {results.map((m) => (
-                    <li key={m.id} className="flex items-center justify-between py-2.5">
-                      <span className="text-foreground">
-                        {m.first_name} {m.last_name} <span className="text-muted">{m.phone}</span>
+                    <li key={m.id} className="flex items-center gap-3 px-4 py-2.5">
+                      <Avatar name={`${m.first_name} ${m.last_name}`} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-foreground">
+                          {m.first_name} {m.last_name}
+                        </span>
+                        {m.phone && <span className="block text-xs text-muted">{m.phone}</span>}
                       </span>
                       {checkedInIds.has(m.id) ? (
-                        <span className="text-xs font-semibold text-success">Checked in</span>
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-success">
+                          <Check className="h-4 w-4" aria-hidden />
+                          Checked in
+                        </span>
                       ) : (
                         <form action={checkIn}>
                           <input type="hidden" name="session_id" value={id} />
                           <input type="hidden" name="member_id" value={m.id} />
                           <input type="hidden" name="q" value={q} />
-                          <button className="rounded-md bg-navy px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90">
+                          <SubmitButton size="sm">
+                            <UserRoundCheck className="h-3.5 w-3.5" aria-hidden />
                             Check in
-                          </button>
+                          </SubmitButton>
                         </form>
                       )}
                     </li>
@@ -112,48 +169,69 @@ export default async function ServiceCheckInPage({
             </Card>
           )}
 
-          <Card title={`Checked in (${present?.length ?? 0})`}>
-            {(present ?? []).length === 0 ? (
-              <p className="text-sm text-muted">No one yet.</p>
+          <Card title={`Checked in (${list.length})`} flush>
+            {list.length === 0 ? (
+              <EmptyState icon={Users} text="No one checked in yet." />
             ) : (
-              <ul className="divide-y divide-border text-sm">
-                {(present ?? []).map((p) => {
-                  const m = Array.isArray(p.members) ? p.members[0] : p.members;
-                  return (
-                    <li key={p.id} className="flex items-center justify-between py-2.5">
-                      <span className="text-foreground">
-                        {m ? `${m.first_name} ${m.last_name}` : p.guest_name}
-                        {(m?.membership_status === "visitor" || !m) && (
-                          <span className="ml-2 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-navy">
-                            visitor
-                          </span>
-                        )}
+              <ul className="divide-y divide-border">
+                {list.map((p) => (
+                  <li key={p.id} className="flex items-center gap-3 px-5 py-2.5">
+                    <Avatar name={p.name} guest={p.kind !== "member"} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-foreground">{p.name}</span>
+                        {p.kind === "visitor" && <Badge tone="accent">Visitor</Badge>}
+                        {p.kind === "guest" && <Badge tone="accent">Guest</Badge>}
                       </span>
-                      {canEdit && (
-                        <form action={undoCheckIn}>
-                          <input type="hidden" name="session_id" value={id} />
-                          <input type="hidden" name="record_id" value={p.id} />
-                          <button className="text-xs font-medium text-muted hover:text-danger">Undo</button>
-                        </form>
+                      {p.at && (
+                        <span className="block text-xs text-muted">
+                          {new Date(p.at).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos" })}
+                        </span>
                       )}
-                    </li>
-                  );
-                })}
+                    </span>
+                    {canEdit && (
+                      <form action={undoCheckIn}>
+                        <input type="hidden" name="session_id" value={id} />
+                        <input type="hidden" name="record_id" value={p.id} />
+                        <button
+                          type="submit"
+                          aria-label={`Undo check-in for ${p.name}`}
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-muted hover:bg-danger/5 hover:text-danger"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden />
+                          Undo
+                        </button>
+                      </form>
+                    )}
+                  </li>
+                ))}
               </ul>
             )}
           </Card>
         </div>
 
         {canEdit && (
-          <Card title="Add a guest">
+          <Card title="Add a guest" description="For someone not in the directory. Only their name is kept.">
             <form action={guestCheckIn} className="space-y-4">
               <input type="hidden" name="session_id" value={id} />
               <Field label="Guest name" name="guest_name" required />
-              <SubmitButton>Add guest</SubmitButton>
+              <SubmitButton>
+                <UserPlus className="h-4 w-4" aria-hidden />
+                Add guest
+              </SubmitButton>
             </form>
           </Card>
         )}
       </div>
     </>
+  );
+}
+
+function Count({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
+  return (
+    <div className={`rounded-xl border p-4 ${strong ? "border-navy bg-navy text-white" : "border-border bg-card"}`}>
+      <p className={`text-2xl font-bold sm:text-3xl ${strong ? "text-white" : "text-foreground"}`}>{value.toLocaleString("en-GB")}</p>
+      <p className={`mt-0.5 text-xs sm:text-sm ${strong ? "text-white/70" : "text-muted"}`}>{label}</p>
+    </div>
   );
 }
