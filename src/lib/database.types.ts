@@ -788,6 +788,59 @@ export type Database = {
           },
         ]
       }
+      devotional_pushes: {
+        Row: {
+          attempts: number
+          day: string
+          job_id: string | null
+          organization_id: string
+          status: string
+          status_code: number | null
+          subscription_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          day: string
+          job_id?: string | null
+          organization_id: string
+          status?: string
+          status_code?: number | null
+          subscription_id: string
+        }
+        Update: {
+          attempts?: number
+          day?: string
+          job_id?: string | null
+          organization_id?: string
+          status?: string
+          status_code?: number | null
+          subscription_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "devotional_pushes_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devotional_pushes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devotional_pushes_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "push_subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       devotionals: {
         Row: {
           approved_at: string | null
@@ -2162,6 +2215,7 @@ export type Database = {
           category: string
           enabled: boolean
           profile_id: string
+          remind_at: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -2169,12 +2223,14 @@ export type Database = {
           category: string
           enabled?: boolean
           profile_id: string
+          remind_at?: string | null
           updated_at?: string
         }
         Update: {
           category?: string
           enabled?: boolean
           profile_id?: string
+          remind_at?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -2242,6 +2298,7 @@ export type Database = {
           broadcast_id: string | null
           category: string
           created_at: string
+          devotional_date: string | null
           id: string
           is_read: boolean
           member_id: string | null
@@ -2256,6 +2313,7 @@ export type Database = {
           broadcast_id?: string | null
           category: string
           created_at?: string
+          devotional_date?: string | null
           id?: string
           is_read?: boolean
           member_id?: string | null
@@ -2269,6 +2327,7 @@ export type Database = {
           broadcast_id?: string | null
           category?: string
           created_at?: string
+          devotional_date?: string | null
           id?: string
           is_read?: boolean
           member_id?: string | null
@@ -2924,8 +2983,17 @@ export type Database = {
         Returns: string
       }
       prepare_broadcast: { Args: { p_broadcast_id: string }; Returns: Json }
+      prepare_devotional_pushes: { Args: { p_job_id: string }; Returns: Json }
       public_intake_form: { Args: { p_slug: string }; Returns: Json }
       push_public_key: { Args: Record<PropertyKey, never>; Returns: string }
+      record_devotional_push: {
+        Args: {
+          p_job_id: string
+          p_status_code: number
+          p_subscription_id: string
+        }
+        Returns: string
+      }
       record_push: {
         Args: {
           p_broadcast_id: string
@@ -2953,6 +3021,10 @@ export type Database = {
           p_user_agent?: string
         }
         Returns: string
+      }
+      set_devotional_reminder_time: {
+        Args: { p_time: string }
+        Returns: undefined
       }
       set_notification_preference: {
         Args: { p_category: string; p_enabled: boolean }

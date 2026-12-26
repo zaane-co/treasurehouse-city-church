@@ -16,6 +16,7 @@ Job kinds today:
 | `test.ping` | Proves the runner works | Daily at 00:00 Lagos (`heartbeat` schedule) |
 | `housekeeping` | Removes old identity-check codes, finished jobs and dead push devices | Daily at 03:00 Lagos |
 | `broadcast.send` | Sends one broadcast: inbox copies, then Web Push to each device | When a broadcast is saved, for its send time |
+| `devotional.remind` | Pushes today's devotional to up to 100 devices | Queued every half hour by the `devotional-reminders` database task, for people whose reminder time has come |
 
 Server code queues a one-off job with `rpc("enqueue_job", { p_kind, p_payload, p_run_at, p_dedupe_key })` through the admin client. A dedupe key makes asking twice harmless.
 
@@ -28,6 +29,7 @@ Server code queues a one-off job with `rpc("enqueue_job", { p_kind, p_payload, p
 - **Categories**: Devotional, Live service, Announcements, Department and cell. A member who turns a category off gets neither a push nor an inbox copy.
 - **Delivery**: Web Push, signed with the VAPID keys and encrypted for each device (RFC 8291). Every recipient also gets an in-app inbox copy (`notifications`), the backup when push is off.
 - **Email is not used** for devotionals, reminders, announcements or rosters (D4). Email is for sign-in, the identity-check code and welcome or invite messages.
+- **Devotional reminders** (`20261226300200_devotional_reminders.sql`): sent at each member's own time, 6:00 am Lagos unless they choose another, once a day and only when today's devotional is approved. People who turned Devotional off or already opened today's are left out. One approved late still reminds people whose time was in the last 2 hours. The inbox keeps only the newest one.
 - **Dead devices**: a device the push service reports as gone (404/410) is removed at once. Housekeeping removes devices that fail 10 times or haven't worked in 180 days. Signing someone out everywhere removes their devices too.
 
 ## Commands

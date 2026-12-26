@@ -4,6 +4,8 @@ import { BookOpen, Megaphone, Radio, Settings2, UsersRound, Bell, type LucideIco
 import { MarkAllRead } from "@/components/member/MarkAllRead";
 import { ScreenTitle } from "@/components/member/ui";
 import { categoryLabels, inbox, isCategory, type NotificationCategory } from "@/lib/notifications";
+import { createClient } from "@/lib/supabase/server";
+import { devotionalHref } from "@/lib/devotional-view";
 
 export const metadata: Metadata = { title: "Inbox" };
 
@@ -26,8 +28,21 @@ function when(iso: string) {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: TZ });
 }
 
+/** Devotional reminders carry the day they are for, so they can open that day's reading. */
+async function devotionalDays(ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase.from("notifications").select("id, devotional_date").in("id", ids).not("devotional_date", "is", null);
+    return new Map((data ?? []).map((r) => [r.id as string, r.devotional_date as string]));
+  } catch {
+    return new Map();
+  }
+}
+
 export default async function InboxPage() {
   const { items, unread } = await inbox();
+  const days = await devotionalDays(items.map((n) => n.id));
 
   return (
     <>
@@ -64,6 +79,14 @@ export default async function InboxPage() {
                     <span className="shrink-0 text-xs text-muted">{when(n.created_at)}</span>
                   </div>
                   <p className="mt-0.5 whitespace-pre-line text-sm text-foreground/85">{n.body}</p>
+                  {days.get(n.id) && (
+                    <Link
+                      href={devotionalHref(days.get(n.id)!)}
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-navy px-3 py-1.5 text-xs font-semibold text-accent"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" aria-hidden /> Read the devotional
+                    </Link>
+                  )}
                   <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
                     {!n.is_read && <span className="h-2 w-2 rounded-full bg-accent-dark" aria-label="Unread" />}
                     {isCategory(n.category) ? categoryLabels[n.category] : "Message"}

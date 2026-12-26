@@ -3,6 +3,7 @@
  * (1.3) is mapped into this shape, so the screens don't depend on column names.
  */
 export type DevotionalView = {
+  id: string;
   /** The day it is for, YYYY-MM-DD in Lagos time. */
   date: string;
   title: string;
@@ -19,6 +20,7 @@ export type DevotionalView = {
 
 /** A row of public.devotionals, as the member app reads it. */
 export type DevotionalRow = {
+  id: string;
   devotional_date: string;
   topic: string;
   memory_verse_ref: string | null;
@@ -30,7 +32,7 @@ export type DevotionalRow = {
 };
 
 export const devotionalColumns =
-  "devotional_date, topic, memory_verse_ref, memory_verse_text, bible_reading, exhortation, prayer_point, further_reading";
+  "id, devotional_date, topic, memory_verse_ref, memory_verse_text, bible_reading, exhortation, prayer_point, further_reading";
 
 const filled = (v: string | null | undefined) => (v && v.trim() ? v.trim() : undefined);
 
@@ -38,6 +40,7 @@ export function toDevotionalView(row: DevotionalRow): DevotionalView {
   const verseText = filled(row.memory_verse_text);
   const verseRef = filled(row.memory_verse_ref);
   return {
+    id: row.id,
     date: row.devotional_date,
     title: row.topic.trim(),
     keyVerse: verseText && verseRef ? { text: verseText, reference: verseRef } : undefined,

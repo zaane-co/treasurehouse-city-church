@@ -37,6 +37,7 @@ it("links to a day's devotional", () => {
 
 describe("toDevotionalView", () => {
   const row = {
+    id: "d1",
     devotional_date: "2026-12-26",
     topic: " Grace for today ",
     memory_verse_ref: "Lamentations 3:22-23",
@@ -49,6 +50,7 @@ describe("toDevotionalView", () => {
 
   it("maps the columns to what the screens show", () => {
     expect(toDevotionalView(row)).toEqual({
+      id: "d1",
       date: "2026-12-26",
       title: "Grace for today",
       keyVerse: { text: "His compassions fail not. They are new every morning.", reference: "Lamentations 3:22-23" },

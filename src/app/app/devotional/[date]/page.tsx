@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpen, ChevronLeft, ChevronRight, LibraryBig } from "lucide-react";
 import { DevotionalReader } from "@/components/member/Devotional";
+import { DevotionalOpened } from "@/components/member/DevotionalOpened";
 import { dayLabel, devotionalHref } from "@/lib/devotional-view";
 import { lagosToday } from "@/lib/devotionals";
 import { devotionalOn, neighbours } from "../../devotionals";
@@ -51,6 +52,7 @@ export default async function DevotionalPage({ params }: Props) {
         )}
       </div>
 
+      <DevotionalOpened id={devotional.id} />
       <DevotionalReader
         devotional={devotional}
         shareUrl={devotionalHref(devotional.date)}

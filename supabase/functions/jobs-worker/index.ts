@@ -13,7 +13,12 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   }) as unknown as Db;
   try {
-    return Response.json(await runDueJobs(db));
+    const publicKey = Deno.env.get("VAPID_PUBLIC_KEY");
+    const privateKey = Deno.env.get("VAPID_PRIVATE_KEY");
+    const vapid = publicKey && privateKey
+      ? { publicKey, privateKey, subject: Deno.env.get("VAPID_SUBJECT") ?? Deno.env.get("SUPABASE_URL")! }
+      : undefined;
+    return Response.json(await runDueJobs(db, { vapid }));
   } catch (e) {
     console.error("jobs-worker", e);
     return Response.json({ error: "worker failed" }, { status: 500 });

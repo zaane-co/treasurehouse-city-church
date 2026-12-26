@@ -3,20 +3,22 @@ import Link from "next/link";
 import { ChevronLeft, Inbox } from "lucide-react";
 import { CategoryToggles } from "@/components/member/CategoryToggles";
 import { PushToggle } from "@/components/member/PushToggle";
+import { ReminderTime } from "@/components/member/ReminderTime";
+import { devotionalReminderTime } from "@/lib/reminders";
 import { ScreenTitle } from "@/components/member/ui";
 import { categoryLabels, notificationCategories, notificationPreferences, pushPublicKey, type NotificationCategory } from "@/lib/notifications";
 
 export const metadata: Metadata = { title: "Notifications" };
 
 const hints: Record<NotificationCategory, string> = {
-  devotional: "Each morning when the new devotional opens",
+  devotional: "A daily reminder at the time you choose",
   live_service: "When a service starts streaming",
   announcements: "News and events from the church",
   groups: "Messages from your department or cell leader",
 };
 
 export default async function NotificationsPage() {
-  const [publicKey, prefs] = await Promise.all([pushPublicKey(), notificationPreferences()]);
+  const [publicKey, prefs, reminderAt] = await Promise.all([pushPublicKey(), notificationPreferences(), devotionalReminderTime()]);
 
   return (
     <>
@@ -28,6 +30,7 @@ export default async function NotificationsPage() {
       <div className="grid gap-5 lg:grid-cols-2 lg:items-start lg:gap-8">
         <div className="flex flex-col gap-5">
           <PushToggle publicKey={publicKey} />
+          <ReminderTime initial={reminderAt} />
 
         </div>
         <div>
