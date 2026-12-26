@@ -144,6 +144,16 @@ async function loadPending(db: Db, profile: StaffProfile, id: string) {
   return data as Submission | null;
 }
 
+/** A new convert's decision for Christ, kept with their milestones (1.21). True when it was added; one already there stays. */
+async function recordDecision(db: Db, memberId: string, day: string) {
+  const { data, error } = await db
+    .from("member_milestones")
+    .upsert({ member_id: memberId, kind: "decision", achieved_on: day }, { onConflict: "member_id,kind", ignoreDuplicates: true })
+    .select("kind");
+  if (error) console.error(`decision for Christ not recorded: ${error.message}`);
+  return (data ?? []).length > 0;
+}
+
 /**
  * Turns one pending entry into a member. The entry is claimed first (pending -> approved), so two
  * people pressing Approve at once can't create the same member twice.
@@ -174,7 +184,6 @@ async function approveOne(db: Db, profile: StaffProfile, sub: Submission) {
       city: sub.area,
       membership_status: statusForType[type],
       join_date: type === "member" ? day : null,
-      decision_date: type === "new_convert" ? day : null,
     })
     .select("id")
     .single();
@@ -185,6 +194,7 @@ async function approveOne(db: Db, profile: StaffProfile, sub: Submission) {
   }
 
   await db.from("intake_submissions").update({ member_id: member.id }).eq("id", sub.id);
+  if (type === "new_convert") await recordDecision(db, member.id, day);
   await audit(db, profile, "intake.approve", "intake_submission", sub.id, { member_id: member.id, form_type: type });
   return true;
 }
@@ -228,7 +238,7 @@ export async function linkSubmission(form: FormData) {
 
   const { data: member } = await db
     .from("members")
-    .select("id, phone, email, city, decision_date")
+    .select("id, phone, email, city")
     .eq("id", memberId)
     .eq("organization_id", profile.organizationId)
     .maybeSingle();
@@ -247,10 +257,11 @@ export async function linkSubmission(form: FormData) {
   if (!member.phone && sub.phone) fill.phone = sub.phone;
   if (!member.email && sub.email) fill.email = sub.email;
   if (!member.city && sub.area) fill.city = sub.area;
-  if (!member.decision_date && sub.intake_forms?.form_type === "new_convert") fill.decision_date = sub.created_at.slice(0, 10);
   if (Object.keys(fill).length > 0) await db.from("members").update(fill).eq("id", member.id);
+  const filled = Object.keys(fill);
+  if (sub.intake_forms?.form_type === "new_convert" && (await recordDecision(db, member.id, sub.created_at.slice(0, 10)))) filled.push("decision");
 
-  await audit(db, profile, "intake.link", "intake_submission", sub.id, { member_id: member.id, filled: Object.keys(fill) });
+  await audit(db, profile, "intake.link", "intake_submission", sub.id, { member_id: member.id, filled });
   revalidatePath(HREF);
   revalidatePath("/admin/members");
   withFlash(back, { notice: `Linked to the existing record for ${sub.first_name} ${sub.last_name}` });

@@ -2002,6 +2002,49 @@ export type Database = {
           },
         ]
       }
+      member_milestones: {
+        Row: {
+          achieved_on: string | null
+          created_at: string
+          kind: string
+          member_id: string
+          recorded_by_profile_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          achieved_on?: string | null
+          created_at?: string
+          kind: string
+          member_id: string
+          recorded_by_profile_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          achieved_on?: string | null
+          created_at?: string
+          kind?: string
+          member_id?: string
+          recorded_by_profile_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "member_milestones_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "member_milestones_recorded_by_fkey"
+            columns: ["recorded_by_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       member_pastoral_notes: {
         Row: {
           created_at: string
@@ -2051,7 +2094,6 @@ export type Database = {
           country: string | null
           created_at: string
           date_of_birth: string | null
-          decision_date: string | null
           email: string | null
           email_opt_in: boolean
           first_name: string
@@ -2077,7 +2119,6 @@ export type Database = {
           country?: string | null
           created_at?: string
           date_of_birth?: string | null
-          decision_date?: string | null
           email?: string | null
           email_opt_in?: boolean
           first_name: string
@@ -2102,7 +2143,6 @@ export type Database = {
           country?: string | null
           created_at?: string
           date_of_birth?: string | null
-          decision_date?: string | null
           email?: string | null
           email_opt_in?: boolean
           first_name?: string

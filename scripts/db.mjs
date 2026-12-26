@@ -110,6 +110,12 @@ async function test() {
       failed++;
       continue;
     }
+    // A file without the closing statements in fixtures.sql would otherwise "pass" untested.
+    if (rows.length === 0) {
+      console.error(`ERROR   ${file}: ran no checks`);
+      failed++;
+      continue;
+    }
     for (const r of rows) {
       if (r.result !== "pass") failed++;
       console.log(`${r.result === "pass" ? "pass" : "FAIL"}    ${r.name}${r.result === "pass" ? "" : ` (got ${r.got}, want ${r.want})`}`);

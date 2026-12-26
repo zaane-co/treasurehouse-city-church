@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { actionContext, audit, backTo, text } from "@/lib/actions";
+import { lagosToday } from "@/lib/devotionals";
+import { isMilestoneKind, milestoneDay, milestoneProblem } from "@/lib/milestones";
 import { can } from "@/lib/permissions";
 
 const HREF = "/admin/members";
@@ -95,6 +97,38 @@ export async function savePastoralNotes(form: FormData) {
 
   await audit(db, profile, "member.pastoral_notes", "member", id);
   backTo(`${HREF}/${id}`, { notice: "Notes saved" });
+}
+
+/** Records a spiritual milestone, or changes its date (1.21). The database decides whose members this person covers. */
+export async function saveMilestone(form: FormData) {
+  const { profile, db } = await actionContext(HREF, can.manageMembers);
+  const id = text(form, "id");
+  const kind = text(form, "kind");
+  if (!id || !isMilestoneKind(kind)) backTo(HREF, { error: "Missing member or milestone." });
+
+  const typed = milestoneDay(text(form, "achieved_on"), form.get("not_known") === "on", lagosToday());
+  if ("error" in typed) backTo(`${HREF}/${id}`, { error: typed.error });
+
+  const { error } = await db
+    .from("member_milestones")
+    .upsert({ member_id: id, kind, achieved_on: typed.day }, { onConflict: "member_id,kind" });
+  if (error) backTo(`${HREF}/${id}`, { error: milestoneProblem(error.message) });
+
+  await audit(db, profile, "member.milestone", "member", id, { kind });
+  backTo(`${HREF}/${id}`, { notice: "Milestone saved" });
+}
+
+export async function removeMilestone(form: FormData) {
+  const { profile, db } = await actionContext(HREF, can.manageMembers);
+  const id = text(form, "id");
+  const kind = text(form, "kind");
+  if (!id || !isMilestoneKind(kind)) backTo(HREF, { error: "Missing member or milestone." });
+
+  const { data, error } = await db.from("member_milestones").delete().eq("member_id", id).eq("kind", kind).select("kind");
+  if (error || (data ?? []).length === 0) backTo(`${HREF}/${id}`, { error: "Could not remove the milestone." });
+
+  await audit(db, profile, "member.milestone_removed", "member", id, { kind });
+  backTo(`${HREF}/${id}`, { notice: "Milestone removed" });
 }
 
 export async function addToGroup(form: FormData) {

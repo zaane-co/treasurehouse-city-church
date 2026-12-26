@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
-import { Cake, CalendarCheck, Flame, Lock, Mail, MailCheck, MailX, MapPin, Phone, Plus, UserRound, UsersRound } from "lucide-react";
+import { Cake, CalendarCheck, Lock, Mail, MailCheck, MailX, MapPin, Phone, Plus, UserRound, UsersRound } from "lucide-react";
 import { requireAccess } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { can } from "@/lib/permissions";
 import { firstParam, formatShortDate } from "@/lib/format";
 import { addToGroup, savePastoralNotes, updateMemberStatus } from "../actions";
 import { StatusPill } from "../status";
+import { Milestones } from "./Milestones";
 import { Card, EmptyState, Flash, PageHeader, SelectField, SubmitButton, TextAreaField } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "Member" };
@@ -52,7 +53,7 @@ export default async function MemberPage({
   const canManage = can.manageMembers.includes(profile.role);
   const canNotes = can.pastoralNotes.includes(profile.role);
 
-  const [{ data: memberships }, { data: allGroups }, { data: attendance }, { data: notes }] = await Promise.all([
+  const [{ data: memberships }, { data: allGroups }, { data: attendance }, { data: notes }, { data: milestones, error: milestonesError }] = await Promise.all([
     db.from("group_memberships").select("membership_role, groups(id, name)").eq("member_id", id).is("ended_at", null),
     canManage
       ? db.from("groups").select("id, name").eq("organization_id", profile.organizationId).eq("is_active", true).order("name")
@@ -66,6 +67,7 @@ export default async function MemberPage({
     canNotes
       ? db.from("member_pastoral_notes").select("notes").eq("member_id", id).maybeSingle()
       : Promise.resolve({ data: null }),
+    db.from("member_milestones").select("kind, achieved_on").eq("member_id", id),
   ]);
 
   const address = [member.address_line_1, member.city, member.region, member.country].filter(Boolean).join(", ");
@@ -99,7 +101,6 @@ export default async function MemberPage({
             </div>
             <p className="mt-0.5 text-sm text-muted">
               {member.join_date ? `Joined ${formatShortDate(member.join_date)}` : "Join date not recorded"}
-              {member.decision_date && ` · Gave their life to Christ ${formatShortDate(member.decision_date)}`}
               {member.self_updated_at && (
                 <span className="font-medium text-accent-ink"> · Updated by the member {formatShortDate(member.self_updated_at)}</span>
               )}
@@ -141,12 +142,16 @@ export default async function MemberPage({
                 label="Church emails"
                 value={member.email_opt_in ? "Happy to receive them" : "Opted out"}
               />
-              {member.decision_date ? (
-                <Detail icon={Flame} label="Decision for Christ" value={formatShortDate(member.decision_date)} />
-              ) : (
-                <Detail icon={UserRound} label="Preferred name" value={member.preferred_name} />
-              )}
+              <Detail icon={UserRound} label="Preferred name" value={member.preferred_name} />
             </dl>
+          </Card>
+
+          <Card title="Spiritual milestones" description="The member can see these in their app, and can't change them." flush>
+            {milestonesError ? (
+              <p className="px-5 py-4 text-sm text-muted">The milestones couldn&apos;t be loaded. Refresh the page to try again.</p>
+            ) : (
+              <Milestones memberId={member.id} rows={milestones ?? []} canRecord={canManage} />
+            )}
           </Card>
 
           <Card title="Recent attendance" description={visits.length > 0 ? `Last ${visits.length} check-ins.` : undefined} flush>
