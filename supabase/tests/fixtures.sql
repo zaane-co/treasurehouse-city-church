@@ -39,6 +39,7 @@ begin
   end;
   execute 'reset role';
   perform set_config('request.jwt.claims', '', true);
+  perform set_config('request.jwt.claim.sub', '', true);
   return n;
 end;
 $$;

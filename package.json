@@ -17,6 +17,7 @@
   "dependencies": {
     "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.110.2",
+    "aws4fetch": "^1.0.20",
     "lucide-react": "^1.24.0",
     "next": "16.2.10",
     "qrcode": "^1.5.4",

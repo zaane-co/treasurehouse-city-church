@@ -100,6 +100,16 @@ export default async function CommunicationPage({
                 options={(groups ?? []).map((g) => ({ value: g.id, label: g.name }))}
               />
               <Field label="Publish at" name="publish_at" type="datetime-local" hint="Leave empty to publish now." />
+              <label className="flex items-start gap-2.5 text-sm text-foreground">
+                <input type="checkbox" name="notify" defaultChecked className="mt-0.5 h-4 w-4 rounded border-border accent-navy" />
+                <span>
+                  Also notify members
+                  <span className="block text-xs text-muted">
+                    A phone notification, and a copy in their app inbox, at the publish time. Members who turned off
+                    announcements won&apos;t get it.
+                  </span>
+                </span>
+              </label>
               <SubmitButton>
                 <Send className="h-4 w-4" aria-hidden />
                 Save announcement
