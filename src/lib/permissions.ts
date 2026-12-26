@@ -29,6 +29,8 @@ export const can = {
   /** The sermon library: adding YouTube sermons and publishing them. */
   writeSermons: ["super_admin", "pastor", "administrator"] as Role[],
   manageRoles: ["super_admin"] as Role[],
+  /** The Usage page: how members use the app. */
+  viewUsage: ["super_admin"] as Role[],
   /** Public intake forms and approving their entries into the member directory. */
   manageForms: ["super_admin", "pastor", "administrator"] as Role[],
 };
@@ -53,6 +55,7 @@ export type AdminNavItem = {
     | "devotionals"
     | "sermons"
     | "communication"
+    | "usage"
     | "settings";
   roles: Role[];
 };
@@ -68,6 +71,7 @@ export const adminNav: AdminNavItem[] = [
   { label: "Sermons", href: "/admin/sermons", group: "Church life", icon: "sermons", roles: ["super_admin", "pastor", "administrator"] },
   { label: "Communication", href: "/admin/communication", group: "Church life", icon: "communication", roles: ["super_admin", "pastor", "administrator"] },
   { label: "Giving", href: "/admin/finance", group: "Finance", icon: "finance", roles: ["super_admin", "pastor", "finance_officer"] },
+  { label: "Usage", href: "/admin/usage", group: "Admin", icon: "usage", roles: ["super_admin"] },
   { label: "Settings", href: "/admin/settings", group: "Admin", icon: "settings", roles: ["super_admin"] },
 ];
 

@@ -3,7 +3,7 @@ import { adminNav, can, canOpen, rolePrecedence, staffRoles, type Role } from "@
 
 // The access matrix shown in the roles page. If a rule changes on purpose, change it here too.
 const opens: Record<Role, string[]> = {
-  super_admin: ["/admin", "/admin/members", "/admin/forms", "/admin/attendance", "/admin/finance", "/admin/groups", "/admin/events", "/admin/devotionals", "/admin/sermons", "/admin/communication", "/admin/settings"],
+  super_admin: ["/admin", "/admin/members", "/admin/forms", "/admin/attendance", "/admin/finance", "/admin/groups", "/admin/events", "/admin/devotionals", "/admin/sermons", "/admin/communication", "/admin/usage", "/admin/settings"],
   pastor: ["/admin", "/admin/members", "/admin/forms", "/admin/attendance", "/admin/finance", "/admin/groups", "/admin/events", "/admin/devotionals", "/admin/sermons", "/admin/communication"],
   administrator: ["/admin", "/admin/members", "/admin/forms", "/admin/attendance", "/admin/groups", "/admin/events", "/admin/devotionals", "/admin/sermons", "/admin/communication"],
   finance_officer: ["/admin", "/admin/finance"],

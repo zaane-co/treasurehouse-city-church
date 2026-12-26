@@ -14,6 +14,7 @@ import {
   BookOpen,
   Clapperboard,
   Megaphone,
+  ChartColumn,
   Settings,
   PanelLeftClose,
   PanelLeftOpen,
@@ -32,6 +33,7 @@ const icons = {
   devotionals: BookOpen,
   sermons: Clapperboard,
   communication: Megaphone,
+  usage: ChartColumn,
   settings: Settings,
 };
 
