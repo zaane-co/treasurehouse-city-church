@@ -7,7 +7,19 @@ import { Check, Share2 } from "lucide-react";
  * Opens the phone's share sheet (WhatsApp, Messages and so on). Where there isn't one, copies
  * the link instead and says so.
  */
-export function ShareButton({ title, text, url, round = false }: { title: string; text: string; url: string; round?: boolean }) {
+export function ShareButton({
+  title,
+  text,
+  url,
+  round = false,
+  label = "Share this devotional",
+}: {
+  title: string;
+  text: string;
+  url: string;
+  round?: boolean;
+  label?: string;
+}) {
   const [copied, setCopied] = useState(false);
 
   async function share() {
@@ -50,7 +62,7 @@ export function ShareButton({ title, text, url, round = false }: { title: string
       className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-(--soft-2) px-5 text-sm font-semibold text-foreground transition-colors hover:bg-(--soft-3)"
     >
       <Icon className="h-4 w-4" aria-hidden />
-      <span aria-live="polite">{copied ? "Link copied" : "Share this devotional"}</span>
+      <span aria-live="polite">{copied ? "Link copied" : label}</span>
     </button>
   );
 }

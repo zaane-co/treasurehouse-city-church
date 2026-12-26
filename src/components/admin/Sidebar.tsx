@@ -12,6 +12,7 @@ import {
   HeartHandshake,
   CalendarDays,
   BookOpen,
+  Clapperboard,
   Megaphone,
   Settings,
   PanelLeftClose,
@@ -29,6 +30,7 @@ const icons = {
   followup: HeartHandshake,
   events: CalendarDays,
   devotionals: BookOpen,
+  sermons: Clapperboard,
   communication: Megaphone,
   settings: Settings,
 };

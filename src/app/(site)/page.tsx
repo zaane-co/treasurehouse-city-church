@@ -3,6 +3,8 @@ import { Play } from "lucide-react";
 import { site } from "@/lib/site";
 import { media } from "@/lib/media";
 import { sermons } from "@/lib/data/sermons";
+import { websiteSermons } from "@/lib/sermon-data";
+import { preachedLabel } from "@/lib/sermon-view";
 import { events } from "@/lib/data/events";
 import { formatDate } from "@/lib/date";
 import { BeliefRoller } from "@/components/BeliefRoller";
@@ -11,8 +13,24 @@ import { ArrowLink, Eyebrow, Photo, Swirl, display } from "@/components/ui";
 
 const communityGroups = ["Cell groups", "Youth", "Kids", "Service teams"];
 
-export default function Home() {
-  const latest = sermons[0];
+// The latest sermon comes from the sermon library; refreshed when one is saved, at least every five minutes.
+export const revalidate = 300;
+
+export default async function Home() {
+  // Until the first sermon is published, the sample stays in its place.
+  const real = (await websiteSermons(1))[0];
+  const sample = sermons[0];
+  const latest = real
+    ? {
+        title: real.title,
+        speaker: real.speaker ?? "",
+        series: real.series ?? "Latest message",
+        when: preachedLabel(real.preachedOn) ?? "",
+        summary: real.description ?? "",
+        href: `/sermons/${real.id}`,
+        thumb: real.video.thumbnailUrl,
+      }
+    : { title: sample.title, speaker: sample.speaker, series: sample.series, when: formatDate(sample.date), summary: sample.summary, href: "/sermons", thumb: null };
   const upcoming = events.slice(0, 4);
   const [pastorA, pastorB] = ["Emeka", "Grace"];
 
@@ -129,7 +147,7 @@ export default function Home() {
           <div className="flex flex-col justify-between gap-10">
             <div>
               <p className="font-mono text-xs uppercase tracking-wider text-white/60">
-                {latest.series} / {formatDate(latest.date)}
+                {latest.series}{latest.when && ` / ${latest.when}`}
               </p>
               <p className="mt-3 text-base leading-snug text-white/90">{latest.summary}</p>
             </div>
@@ -141,8 +159,14 @@ export default function Home() {
             </div>
           </div>
 
-          <Link href="/sermons" className="group relative block aspect-video overflow-hidden">
-            <Photo src={media.sermonThumb} alt={latest.title} tone={2} className="absolute inset-0" />
+          <Link href={latest.href} className="group relative block aspect-video overflow-hidden">
+            {latest.thumb ? (
+              // YouTube's own picture of the video.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={latest.thumb} alt={latest.title} className="absolute inset-0 h-full w-full object-cover" />
+            ) : (
+              <Photo src={media.sermonThumb} alt={latest.title} tone={2} className="absolute inset-0" />
+            )}
             <div className="absolute inset-0 flex flex-col items-start justify-end bg-gradient-to-t from-black/70 to-transparent p-6 sm:p-8">
               <p className="text-2xl font-bold sm:text-4xl">{latest.title}</p>
               <p className="mt-1 text-sm text-white/80">{latest.speaker}</p>
