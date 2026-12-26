@@ -11,6 +11,7 @@ import {
   type DevotionalValues,
 } from "@/lib/devotionals";
 import { saveDevotional, type SaveState } from "./actions";
+import { VerseLookup } from "./VerseLookup";
 
 const input =
   "mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted/70 focus:border-accent-dark focus:ring-2 focus:ring-accent/60 disabled:bg-surface disabled:text-foreground aria-[invalid=true]:border-danger";
@@ -111,8 +112,17 @@ export function DevotionalEditor({
             "memoryVerseText",
             "memory_verse_text",
             "Words of the verse",
-            <textarea rows={3} {...props("memoryVerseText", "memory_verse_text")} />,
-            "(KJV or WEB)",
+            <>
+              <textarea rows={3} {...props("memoryVerseText", "memory_verse_text")} />
+              <VerseLookup
+                reference={values.memoryVerseRef}
+                words={values.memoryVerseText}
+                maxLength={devotionalLimits.memoryVerseText}
+                disabled={locked}
+                onWords={(words) => setValues((v) => ({ ...v, memoryVerseText: words }))}
+              />
+            </>,
+            "(filled in from the reference, or type your own)",
           )}
         </div>
 
