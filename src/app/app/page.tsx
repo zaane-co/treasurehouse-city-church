@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -17,9 +18,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { LinkStatusCard } from "@/components/member/LinkStatusCard";
+import { HomeAnnouncements } from "@/components/member/HomeAnnouncements";
 import { InstallHelp } from "@/components/member/InstallHelp";
 import { NotificationPrompt } from "@/components/member/NotificationPrompt";
 import { WeekStrip } from "@/components/member/WeekStrip";
+import { READ_COOKIE } from "@/lib/announcements-read";
 import { pushPublicKey } from "@/lib/notifications";
 import { dayLabel, devotionalHref } from "@/lib/devotional-view";
 import { lagosToday } from "@/lib/devotionals";
@@ -71,6 +74,8 @@ function Shortcut({ href, icon: Icon, label, hint }: { href: string; icon: Lucid
   );
 }
 
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: TZ });
+
 function eventWhen(iso: string) {
   const d = new Date(iso);
   return {
@@ -81,13 +86,14 @@ function eventWhen(iso: string) {
 }
 
 export default async function MemberHome() {
-  const [member, latest, data, publicKey, streak, prefs] = await Promise.all([
+  const [member, latest, data, publicKey, streak, prefs, jar] = await Promise.all([
     getMemberSession(),
     latestDevotional(),
     homeData(),
     pushPublicKey(),
     readingStreak(),
     readPreferences(),
+    cookies(),
   ]);
   const now = new Date();
   const today = lagosToday();
@@ -98,10 +104,15 @@ export default async function MemberHome() {
       <LinkStatusCard member={member} />
       <NotificationPrompt publicKey={publicKey} context="home" />
 
-      {/* Greeting and today's word together, in navy and gold. */}
+      {/* Greeting and today's word together, in navy and gold, with any church announcement on top. */}
       <section className="relative overflow-hidden rounded-3xl bg-navy text-white">
         <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-accent/20 blur-3xl" />
         <div aria-hidden className="pointer-events-none absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-orange/15 blur-3xl" />
+        <HomeAnnouncements
+          items={data.announcements.map((n) => ({ id: n.id, title: n.title, body: n.body, when: shortDay(n.publishAt) }))}
+          userId={member.userId}
+          read={jar.get(READ_COOKIE)?.value ?? ""}
+        />
         <div className="relative grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-10 lg:p-9">
           <div>
             <p className="text-sm text-white/65">
@@ -228,7 +239,7 @@ export default async function MemberHome() {
                       <span className="block font-semibold text-foreground">{n.title}</span>
                       <span className="mt-0.5 line-clamp-2 block text-sm text-muted">{n.body}</span>
                       <span className="mt-1 block text-xs text-muted">
-                        {new Date(n.publishAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: TZ })}
+                        {shortDay(n.publishAt)}
                       </span>
                     </span>
                   </li>

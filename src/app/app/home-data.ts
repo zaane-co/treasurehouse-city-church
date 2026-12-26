@@ -10,6 +10,12 @@ export type WeekDay = { date: string; hasDevotional: boolean; isToday: boolean; 
 export type HomeEvent = { id: string; title: string; startsAt: string; location: string | null };
 export type HomeNews = { id: string; title: string; body: string; publishAt: string };
 
+/** How long an announcement that isn't pinned stays at the top of Home, unless it is put away first. */
+const NEWS_DAYS = 14;
+
+type NewsRow = { id: string; title: string; body: string | null; publish_at: string };
+const toNews = (n: NewsRow): HomeNews => ({ id: n.id, title: n.title, body: n.body ?? "", publishAt: n.publish_at });
+
 /** Monday to Sunday of the week `today` falls in (Lagos calendar days). */
 export function weekOf(today: string): string[] {
   const d = new Date(`${today}T12:00:00Z`);
@@ -25,7 +31,7 @@ export async function homeData() {
 
   try {
     const supabase = await createClient();
-    const [week, month, unread, events, news] = await Promise.all([
+    const [week, month, unread, events, news, pinned, recent] = await Promise.all([
       supabase
         .from("devotionals")
         .select("devotional_date")
@@ -51,6 +57,16 @@ export async function homeData() {
         .lte("publish_at", nowIso)
         .order("publish_at", { ascending: false })
         .limit(3),
+      supabase.rpc("home_pinned", { p_limit: 5 }),
+      // Pinned ones come only from home_pinned(), which knows who and how long each is pinned for.
+      supabase
+        .from("announcements")
+        .select("id, title, body, publish_at")
+        .is("pinned_until", null)
+        .lte("publish_at", nowIso)
+        .gte("publish_at", new Date(Date.now() - NEWS_DAYS * 86_400_000).toISOString())
+        .order("publish_at", { ascending: false })
+        .limit(5),
     ]);
 
     const withDevotional = new Set((week.data ?? []).map((r) => r.devotional_date as string));
@@ -64,12 +80,9 @@ export async function homeData() {
         startsAt: e.starts_at as string,
         location: (e.location as string | null) ?? null,
       })),
-      news: (news.data ?? []).map((n) => ({
-        id: n.id as string,
-        title: n.title as string,
-        body: (n.body as string | null) ?? "",
-        publishAt: n.publish_at as string,
-      })),
+      news: ((news.data ?? []) as NewsRow[]).map(toNews),
+      /** For the top of Home: pinned ones first, then the newest. */
+      announcements: ([...(pinned.data ?? []), ...(recent.data ?? [])] as NewsRow[]).map(toNews),
     };
   } catch {
     return {
@@ -78,6 +91,7 @@ export async function homeData() {
       unread: 0,
       events: [] as HomeEvent[],
       news: [] as HomeNews[],
+      announcements: [] as HomeNews[],
     };
   }
 }
