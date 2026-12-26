@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpen, ChevronLeft, ChevronRight, LibraryBig } from "lucide-react";
 import { DevotionalReader } from "@/components/member/Devotional";
+import { DevotionalFinished } from "@/components/member/DevotionalFinished";
 import { DevotionalOpened } from "@/components/member/DevotionalOpened";
-import { dayLabel, devotionalHref } from "@/lib/devotional-view";
+import { dayLabel, devotionalHref, readingMinutes } from "@/lib/devotional-view";
 import { lagosToday } from "@/lib/devotionals";
 import { devotionalOn, neighbours } from "../../devotionals";
+import { readPreferences } from "../../preferences";
+import { readingStreak } from "../../streak";
 
 type Props = { params: Promise<{ date: string }> };
 
@@ -36,7 +39,11 @@ export default async function DevotionalPage({ params }: Props) {
     );
   }
 
-  const { previous, next } = await neighbours(devotional.date);
+  const [{ previous, next }, streak, prefs] = await Promise.all([
+    neighbours(devotional.date),
+    readingStreak(),
+    readPreferences(),
+  ]);
   const isToday = devotional.date === lagosToday();
 
   return (
@@ -56,6 +63,15 @@ export default async function DevotionalPage({ params }: Props) {
       <DevotionalReader
         devotional={devotional}
         shareUrl={devotionalHref(devotional.date)}
+        end={
+          <DevotionalFinished
+            key={devotional.id}
+            id={devotional.id}
+            minutes={readingMinutes(devotional)}
+            streak={streak}
+            showStreak={prefs.showStreak}
+          />
+        }
         aside={
           <nav aria-label="Other days" className="grid grid-cols-2 gap-3 lg:grid-cols-1">
             {previous ? (

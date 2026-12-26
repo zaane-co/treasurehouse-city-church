@@ -841,6 +841,56 @@ export type Database = {
           },
         ]
       }
+      devotional_readings: {
+        Row: {
+          devotional_id: string | null
+          finished_at: string
+          organization_id: string
+          profile_id: string
+          read_on: string
+          recorded_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          devotional_id?: string | null
+          finished_at: string
+          organization_id: string
+          profile_id: string
+          read_on: string
+          recorded_at?: string
+        }
+        Update: {
+          devotional_id?: string | null
+          finished_at?: string
+          organization_id?: string
+          profile_id?: string
+          read_on?: string
+          recorded_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "devotional_readings_devotional_id_fkey"
+            columns: ["devotional_id"]
+            isOneToOne: false
+            referencedRelation: "devotionals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devotional_readings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devotional_readings_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       devotionals: {
         Row: {
           approved_at: string | null
@@ -2942,6 +2992,10 @@ export type Database = {
         }
         Returns: string
       }
+      finish_devotional: {
+        Args: { p_at?: string; p_devotional_id: string }
+        Returns: Json
+      }
       finish_job: {
         Args: {
           p_error?: string
@@ -2982,6 +3036,7 @@ export type Database = {
         }
         Returns: string
       }
+      my_reading_streak: { Args: Record<PropertyKey, never>; Returns: Json }
       prepare_broadcast: { Args: { p_broadcast_id: string }; Returns: Json }
       prepare_devotional_pushes: { Args: { p_job_id: string }; Returns: Json }
       public_intake_form: { Args: { p_slug: string }; Returns: Json }

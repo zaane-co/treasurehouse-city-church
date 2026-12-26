@@ -5,7 +5,6 @@ import {
   Bell,
   BookOpen,
   CalendarDays,
-  Check,
   ChevronRight,
   Clock,
   IdCard,
@@ -19,12 +18,15 @@ import {
 } from "lucide-react";
 import { LinkStatusCard } from "@/components/member/LinkStatusCard";
 import { InstallHelp } from "@/components/member/InstallHelp";
+import { WeekStrip } from "@/components/member/WeekStrip";
 import { dayLabel, devotionalHref } from "@/lib/devotional-view";
-import { formatDay, lagosToday } from "@/lib/devotionals";
+import { lagosToday } from "@/lib/devotionals";
 import { site } from "@/lib/site";
 import { getMemberSession } from "./session";
 import { latestDevotional } from "./devotionals";
-import { homeData, type WeekDay } from "./home-data";
+import { homeData } from "./home-data";
+import { readPreferences } from "./preferences";
+import { readingStreak } from "./streak";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -67,56 +69,6 @@ function Shortcut({ href, icon: Icon, label, hint }: { href: string; icon: Lucid
   );
 }
 
-/** Monday to Sunday: a gold tick on each day with a devotional, today ringed. */
-function WeekStrip({ week }: { week: WeekDay[] }) {
-  const read = week.filter((d) => d.hasDevotional).length;
-  return (
-    <section className="rounded-3xl border border-(--soft-line) bg-card p-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="font-semibold text-foreground">This week</h2>
-          <p className="text-xs text-muted">
-            {read === 0 ? "Devotionals for this week will appear here." : `${read} ${read === 1 ? "devotional" : "devotionals"} so far this week`}
-          </p>
-        </div>
-        <Link href="/app/devotional" className="text-sm font-medium text-accent-ink hover:underline">
-          All
-        </Link>
-      </div>
-      <ol className="mt-4 grid grid-cols-7 gap-1.5">
-        {week.map((d) => {
-          const letter = formatDay(d.date, { weekday: "narrow" });
-          const dot = (
-            <span
-              className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-semibold transition-colors sm:h-11 sm:w-11 ${
-                d.hasDevotional
-                  ? "bg-navy text-accent"
-                  : d.isFuture
-                    ? "bg-(--soft-1) text-muted/60"
-                    : "bg-(--soft-2) text-muted"
-              } ${d.isToday ? "ring-2 ring-accent-dark ring-offset-2 ring-offset-card" : ""}`}
-            >
-              {d.hasDevotional ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden /> : Number(d.date.slice(8))}
-            </span>
-          );
-          return (
-            <li key={d.date} className="flex flex-col items-center gap-1.5">
-              <span className={`text-[0.7rem] font-semibold ${d.isToday ? "text-accent-ink" : "text-muted"}`}>{letter}</span>
-              {d.hasDevotional ? (
-                <Link href={devotionalHref(d.date)} aria-label={`Devotional for ${dayLabel(d.date)}`}>
-                  {dot}
-                </Link>
-              ) : (
-                <span aria-label={dayLabel(d.date)}>{dot}</span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
-
 function eventWhen(iso: string) {
   const d = new Date(iso);
   return {
@@ -127,7 +79,13 @@ function eventWhen(iso: string) {
 }
 
 export default async function MemberHome() {
-  const [member, latest, data] = await Promise.all([getMemberSession(), latestDevotional(), homeData()]);
+  const [member, latest, data, streak, prefs] = await Promise.all([
+    getMemberSession(),
+    latestDevotional(),
+    homeData(),
+    readingStreak(),
+    readPreferences(),
+  ]);
   const now = new Date();
   const today = lagosToday();
   const isToday = latest?.date === today;
@@ -203,7 +161,7 @@ export default async function MemberHome() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-6">
-          <WeekStrip week={data.week} />
+          <WeekStrip week={data.week} streak={streak} showStreak={prefs.showStreak} />
 
           <section aria-labelledby="explore">
             <SectionTitle>

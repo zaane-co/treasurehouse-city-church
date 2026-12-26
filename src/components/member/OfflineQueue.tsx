@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { CloudUpload } from "lucide-react";
 import { submitMyDetails } from "@/app/app/me/details/actions";
 import type { MemberDetails } from "@/lib/member-details";
+import { finishDevotional } from "@/lib/streak-actions";
 import { createQueue, idbQueueStore, memoryQueueStore, type Handlers, type OfflineQueue } from "@/lib/offline-queue";
 
 /**
@@ -16,6 +17,12 @@ const handlers: Handlers = {
     if (result.ok) return "sent";
     if (result.retryable) return "retry";
     return { rejected: result.message ?? "Your details couldn't be saved." };
+  },
+  "devotional-finished": async (payload) => {
+    const { devotionalId, at } = payload as { devotionalId: string; at: string };
+    const result = await finishDevotional(devotionalId, at);
+    if (result.ok) return "sent";
+    return result.retryable ? "retry" : { rejected: result.message };
   },
 };
 

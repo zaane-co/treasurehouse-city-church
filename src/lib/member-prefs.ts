@@ -4,6 +4,7 @@
  */
 export const THEME_COOKIE = "member_theme";
 export const TEXT_COOKIE = "member_text";
+export const STREAK_COOKIE = "member_streak";
 
 export const themes = ["system", "light", "dark"] as const;
 export type Theme = (typeof themes)[number];
@@ -22,6 +23,9 @@ export function parseTheme(value: unknown): Theme {
 export function parseTextSize(value: unknown): TextSize {
   return textSizes.includes(value as TextSize) ? (value as TextSize) : "md";
 }
+
+/** The reading streak shows unless the member hid it. */
+export const parseShowStreak = (value: unknown) => value !== "off";
 
 /** A year; the setting is renewed whenever the member changes it. */
 export const PREF_MAX_AGE = 60 * 60 * 24 * 365;

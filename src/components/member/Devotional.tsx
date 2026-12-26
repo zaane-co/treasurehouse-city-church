@@ -36,16 +36,18 @@ function BibleReading({ reference }: { reference: string }) {
 /**
  * The full devotional for one day (roadmap 1.6). On a phone everything runs down the page; on a
  * computer the reading takes the left and Listen, Share and `aside` (the page's links to other
- * days) stay in a column on the right.
+ * days) stay in a column on the right. `end` comes straight after the last words of the reading.
  */
 export function DevotionalReader({
   devotional: d,
   shareUrl,
   aside,
+  end,
 }: {
   devotional: DevotionalView;
   shareUrl: string;
   aside?: React.ReactNode;
+  end?: React.ReactNode;
 }) {
   const minutes = readingMinutes(d);
   const shareText = d.keyVerse ? `“${d.keyVerse.text}” ${d.keyVerse.reference}` : d.title;
@@ -106,6 +108,8 @@ export function DevotionalReader({
             <p className="font-verse mt-3 text-[1.15rem] leading-relaxed">{d.furtherReading}</p>
           </section>
         )}
+
+        {end}
 
         <div className="lg:hidden">
           <ShareButton title={d.title} text={shareText} url={shareUrl} />

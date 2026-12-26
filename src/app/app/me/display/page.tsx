@@ -4,7 +4,7 @@ import { ArrowLeft, Check, Monitor, Moon, Sun, type LucideIcon } from "lucide-re
 import { ScreenTitle } from "@/components/member/ui";
 import { textSizeLabels, textSizePx, textSizes, themeLabels, themes, type Theme } from "@/lib/member-prefs";
 import { readPreferences } from "../../preferences";
-import { setTextSize, setTheme } from "./actions";
+import { setShowStreak, setTextSize, setTheme } from "./actions";
 
 export const metadata: Metadata = { title: "Display" };
 
@@ -75,6 +75,34 @@ export default async function DisplayPage() {
                   >
                     <Icon className="h-5 w-5" aria-hidden />
                     {themeLabels[theme]}
+                  </button>
+                </form>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section aria-labelledby="streak" className="mt-4 rounded-2xl border border-border bg-card p-4">
+        <h2 id="streak" className="font-semibold text-foreground">
+          Reading streak
+        </h2>
+        <p className="mt-0.5 text-sm text-muted">How many days in a row you&apos;ve finished a devotional. Only you see it.</p>
+        <ul className="mt-4 grid grid-cols-2 gap-2">
+          {(["on", "off"] as const).map((show) => {
+            const selected = prefs.showStreak === (show === "on");
+            return (
+              <li key={show}>
+                <form action={setShowStreak}>
+                  <input type="hidden" name="show" value={show} />
+                  <button
+                    type="submit"
+                    aria-pressed={selected}
+                    className={`min-h-12 w-full rounded-xl border px-2 text-sm font-medium ${
+                      selected ? "border-accent-dark bg-accent/30 text-foreground" : "border-border text-muted hover:bg-surface"
+                    }`}
+                  >
+                    {show === "on" ? "Show" : "Hide"}
                   </button>
                 </form>
               </li>
