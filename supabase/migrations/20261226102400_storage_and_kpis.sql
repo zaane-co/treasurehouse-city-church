@@ -55,6 +55,14 @@ grant all on public.analytics_archives to service_role;
 
 create index analytics_events_time_idx on public.analytics_events (occurred_at);
 
+-- Today in Lagos. 20261226300000 creates it too, but on a new database that file runs after this one.
+create or replace function private.church_today() returns date
+language sql stable set search_path = '' as $$
+  select (now() at time zone 'Africa/Lagos')::date
+$$;
+revoke all on function private.church_today() from public, anon;
+grant execute on function private.church_today() to authenticated, service_role;
+
 -- Adds up every day from the last one done (or the first event) through yesterday, and the last
 -- 35 days again. Returns how many total rows were written. p_today is there for the tests.
 create or replace function private.rollup_analytics(p_today date default private.church_today()) returns integer
