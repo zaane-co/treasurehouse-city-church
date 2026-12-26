@@ -15,8 +15,8 @@ import {
   Megaphone,
   PlayCircle,
   UsersRound,
-  type LucideIcon,
 } from "lucide-react";
+import { ExploreCard, type ExploreItem } from "@/components/member/ExploreCard";
 import { LinkStatusCard } from "@/components/member/LinkStatusCard";
 import { HomeAnnouncements } from "@/components/member/HomeAnnouncements";
 import { InstallHelp } from "@/components/member/InstallHelp";
@@ -27,6 +27,7 @@ import { pushPublicKey } from "@/lib/notifications";
 import { dayLabel, devotionalHref } from "@/lib/devotional-view";
 import { lagosToday } from "@/lib/devotionals";
 import { site } from "@/lib/site";
+import { publishedSermons } from "@/lib/sermon-data";
 import { getMemberSession } from "./session";
 import { latestDevotional } from "./devotionals";
 import { homeData } from "./home-data";
@@ -57,23 +58,6 @@ function SectionTitle({ children, href, more }: { children: React.ReactNode; hre
   );
 }
 
-function Shortcut({ href, icon: Icon, label, hint }: { href: string; icon: LucideIcon; label: string; hint: string }) {
-  return (
-    <Link
-      href={href}
-      className="group flex flex-col gap-3 rounded-2xl border border-(--soft-line) bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-accent-dark hover:shadow-md lg:p-5"
-    >
-      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-(--soft-2) text-accent-ink transition-colors group-hover:bg-navy group-hover:text-accent">
-        <Icon className="h-5 w-5" aria-hidden />
-      </span>
-      <span>
-        <span className="block font-semibold text-foreground">{label}</span>
-        <span className="block text-xs text-muted">{hint}</span>
-      </span>
-    </Link>
-  );
-}
-
 const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: TZ });
 
 function eventWhen(iso: string) {
@@ -86,7 +70,7 @@ function eventWhen(iso: string) {
 }
 
 export default async function MemberHome() {
-  const [member, latest, data, publicKey, streak, prefs, jar] = await Promise.all([
+  const [member, latest, data, publicKey, streak, prefs, jar, [sermon]] = await Promise.all([
     getMemberSession(),
     latestDevotional(),
     homeData(),
@@ -94,10 +78,35 @@ export default async function MemberHome() {
     readingStreak(),
     readPreferences(),
     cookies(),
+    publishedSermons({ limit: 1 }),
   ]);
   const now = new Date();
   const today = lagosToday();
   const isToday = latest?.date === today;
+  const explore: ExploreItem[] = [
+    {
+      href: "/app/devotional",
+      icon: LibraryBig,
+      label: "Devotional",
+      eyebrow: latest ? (isToday ? "Today" : "Latest") : "Daily",
+      hint: latest?.title ?? "A fresh word each morning",
+      photo: "/bg-img/bg-4.png",
+      focus: "50% 35%",
+    },
+    sermon
+      ? {
+          href: `/app/media/${sermon.id}`,
+          icon: PlayCircle,
+          label: "Sermons",
+          eyebrow: "Latest sermon",
+          hint: sermon.title,
+          photo: sermon.video.thumbnailUrl,
+          remote: true,
+        }
+      : { href: "/app/media", icon: PlayCircle, label: "Sermons", eyebrow: "Watch", hint: "Messages from our services", photo: "/bg-img/bg-5.png", focus: "50% 40%" },
+    { href: "/app/community", icon: UsersRound, label: "Community", eyebrow: "Together", hint: "Prayer and fellowship", photo: "/bg-img/bg-3.png", focus: "50% 70%" },
+    { href: "/app/me/details", icon: IdCard, label: "My details", eyebrow: "You", hint: "Keep them up to date", photo: "/bg-img/bg-1.png", focus: "40% 40%" },
+  ];
 
   return (
     <div className="flex flex-col gap-6">
@@ -183,10 +192,9 @@ export default async function MemberHome() {
               <span id="explore">Explore</span>
             </SectionTitle>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Shortcut href="/app/devotional" icon={LibraryBig} label="Devotional" hint="Today's message" />
-              <Shortcut href="/app/media" icon={PlayCircle} label="Sermons" hint="Watch and listen" />
-              <Shortcut href="/app/community" icon={UsersRound} label="Community" hint="Prayer and fellowship" />
-              <Shortcut href="/app/me/details" icon={IdCard} label="My details" hint="Keep them up to date" />
+              {explore.map((item) => (
+                <ExploreCard key={item.label} item={item} />
+              ))}
             </div>
           </section>
 
