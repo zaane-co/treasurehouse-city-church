@@ -33,6 +33,8 @@ type QueueContext = {
   notice: string | null;
   enqueue: (kind: string, payload: unknown, opts?: { latestWins?: boolean }) => Promise<void>;
   flush: () => Promise<void>;
+  /** Changes are only collected here; the app sends them when it next opens. */
+  hold: boolean;
 };
 
 const Context = createContext<QueueContext | null>(null);
@@ -52,8 +54,11 @@ function openQueue(userId: string): OfflineQueue {
   return createQueue(memoryQueueStore());
 }
 
-/** Sends waiting changes when the app opens, when the connection returns and when it comes back to the front. */
-export function OfflineQueueProvider({ userId, children }: { userId: string; children: ReactNode }) {
+/**
+ * Sends waiting changes when the app opens, when the connection returns and when it comes back to
+ * the front. With `hold` (the offline page) it only collects them.
+ */
+export function OfflineQueueProvider({ userId, hold = false, children }: { userId: string; hold?: boolean; children: ReactNode }) {
   const queue = useMemo(() => (typeof window === "undefined" ? null : openQueue(userId)), [userId]);
   const [waiting, setWaiting] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
@@ -61,13 +66,13 @@ export function OfflineQueueProvider({ userId, children }: { userId: string; chi
   const flush = useCallback(async () => {
     if (!queue) return;
     try {
-      const report = navigator.onLine ? await queue.flush(handlers) : null;
+      const report = navigator.onLine && !hold ? await queue.flush(handlers) : null;
       if (report?.rejected.length) setNotice(report.rejected[0].reason);
       setWaiting((await queue.pending()).length);
     } catch {
       // Storage unavailable: nothing to send.
     }
-  }, [queue]);
+  }, [queue, hold]);
 
   const enqueue = useCallback<QueueContext["enqueue"]>(
     async (kind, payload, opts) => {
@@ -91,7 +96,7 @@ export function OfflineQueueProvider({ userId, children }: { userId: string; chi
     };
   }, [flush]);
 
-  const value = useMemo(() => ({ waiting, notice, enqueue, flush }), [waiting, notice, enqueue, flush]);
+  const value = useMemo(() => ({ waiting, notice, enqueue, flush, hold }), [waiting, notice, enqueue, flush, hold]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

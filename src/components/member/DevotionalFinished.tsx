@@ -26,7 +26,7 @@ export function DevotionalFinished({
   /** Off when the member has hidden the counter: readings are still recorded. */
   showStreak: boolean;
 }) {
-  const { enqueue } = useOfflineQueue();
+  const { enqueue, hold } = useOfflineQueue();
   const end = useRef<HTMLDivElement>(null);
   const started = useRef(false);
   const [status, setStatus] = useState<Status>(streak.readToday ? "done" : "reading");
@@ -37,7 +37,7 @@ export function DevotionalFinished({
     started.current = true;
     const at = new Date().toISOString();
     setStatus("saving");
-    if (navigator.onLine) {
+    if (navigator.onLine && !hold) {
       try {
         const result = await finishDevotional(id, at);
         if (result.ok) {
@@ -61,7 +61,7 @@ export function DevotionalFinished({
       started.current = false;
       setStatus("unsaved");
     }
-  }, [id, enqueue]);
+  }, [id, enqueue, hold]);
 
   useEffect(() => {
     if (status !== "reading" || !end.current || !("IntersectionObserver" in window)) return;

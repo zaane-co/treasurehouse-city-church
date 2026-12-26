@@ -1,19 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Playfair_Display, Poppins } from "next/font/google";
+import { KeepDevotionals } from "@/components/member/KeepDevotionals";
 import { MemberShell } from "@/components/member/MemberShell";
 import { ServiceWorker } from "@/components/member/ServiceWorker";
 import { textSizePx } from "@/lib/member-prefs";
 import { ProblemScreen } from "@/components/member/ProblemScreen";
 import { RetryLink } from "@/components/member/RetryLink";
 import { ConnectionError, getMemberSession, type MemberSession } from "./session";
+import { playfair, poppins } from "./fonts";
 import { readPreferences } from "./preferences";
 import { createClient } from "@/lib/supabase/server";
 import "./member-theme.css";
-
-// The member app's own type, loaded only inside /app: Poppins for reading and controls,
-// Playfair Display (italic) for scripture.
-const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["400", "500", "600", "700"] });
-const playfair = Playfair_Display({ variable: "--font-playfair", subsets: ["latin"], style: ["normal", "italic"] });
 
 // Every screen depends on who is signed in.
 export const dynamic = "force-dynamic";
@@ -62,6 +58,7 @@ export default async function MemberLayout({ children }: { children: React.React
       {/* The text-size setting scales every rem in the app. It is only rendered inside /app. */}
       {px !== 16 && <style>{`html{font-size:${px}px}`}</style>}
       <ServiceWorker />
+      <KeepDevotionals userId={member.userId} theme={prefs.theme} textSize={prefs.textSize} />
       <div className={`${poppins.variable} ${playfair.variable} contents`}>
         <MemberShell userId={member.userId} name={member.name} initials={member.initials} theme={prefs.theme} showLeader={member.ledGroups.length > 0} unread={unread}>
           {children}

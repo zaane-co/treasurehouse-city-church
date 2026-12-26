@@ -16,6 +16,9 @@ let shown: { title: string; options: { body: string; tag?: string; data: { url: 
 let opened: string[];
 let focused: string[];
 let windows: { url: string; focus: () => Promise<void> }[];
+let boxes: Map<string, Map<string, { status: number; body: string }>>;
+/** What the pretend site answers: a page's text, or null for a missing file. */
+let site: Record<string, string | null>;
 
 function load() {
   listeners = {};
@@ -24,12 +27,25 @@ function load() {
   opened = [];
   focused = [];
   windows = [];
-  const cache = {
-    match: async () => undefined,
-    put: async (req: { url: string }) => void stored.push(new URL(req.url).pathname),
-    keys: async () => [],
-    delete: async () => true,
-    addAll: async () => undefined,
+  boxes = new Map();
+  site = {};
+  type Req = string | { url: string };
+  const key = (req: Req) => {
+    const url = new URL(typeof req === "string" ? req : req.url, ORIGIN);
+    return url.pathname + url.search;
+  };
+  const open = (name: string) => {
+    const box = boxes.get(name) ?? new Map<string, { status: number; body: string }>();
+    boxes.set(name, box);
+    return {
+      match: async (req: Req) => box.get(key(req)),
+      put: async (req: Req, res: { status: number; body: string }) => {
+        box.set(key(req), res);
+        stored.push(key(req));
+      },
+      keys: async () => [...box.keys()].map((k) => ({ url: ORIGIN + k })),
+      delete: async (req: Req) => box.delete(key(req)),
+    };
   };
   runInNewContext(source, {
     self: {
@@ -46,10 +62,16 @@ function load() {
       },
       skipWaiting: async () => undefined,
     },
-    caches: { open: async () => cache, match: async () => undefined, keys: async () => [], delete: async () => true },
-    fetch: async () => {
+    caches: {
+      open: async (name: string) => open(name),
+      match: async (req: Req) => [...boxes.values()].map((b) => b.get(key(req))).find(Boolean),
+      keys: async () => [...boxes.keys()],
+      delete: async (name: string) => boxes.delete(name),
+    },
+    fetch: async (req: Req) => {
       if (network === "down") throw new TypeError("offline");
-      return { ok: true, type: "basic", clone() { return this; } };
+      const body = site[key(req)];
+      return { ok: body !== null, status: body === null ? 404 : 200, type: "basic", body: body ?? "", text: async () => body ?? "", clone() { return this; } };
     },
     Response: class {
       status: number;
@@ -112,6 +134,65 @@ describe("service worker", () => {
     expect((await send("/app", { method: "POST", mode: "navigate" })).handled).toBe(false);
     expect((await send("/_next/static/x.js", { origin: "https://project.supabase.co" })).handled).toBe(false);
     expect(stored).toEqual([]);
+  });
+});
+
+/** Sends the worker an install, activate or message event and waits for its work. */
+async function run(type: "install" | "activate" | "message", data?: unknown) {
+  let done: Promise<unknown> = Promise.resolve();
+  listeners[type]({ data, waitUntil: (p: Promise<unknown>) => (done = p) });
+  await done;
+}
+
+describe("the offline page", () => {
+  const page = (build: string) =>
+    `<link href="/_next/static/${build}.css"><script src="/_next/static/${build}.js?dpl=x"></script><script>push("[\\"/_next/static/${build}-part.js\\"]")</script>`;
+  const inBox = () => [...(boxes.get("thcc-offline-v2")?.keys() ?? [])].sort();
+
+  it("is saved with every file it names, and opens in place of any app screen", async () => {
+    site["/offline"] = page("a");
+    await run("install");
+    expect(inBox()).toEqual(["/_next/static/a-part.js", "/_next/static/a.css", "/_next/static/a.js?dpl=x", "/icons/icon-192.png", "/offline"]);
+    network = "down";
+    const { response } = await send("/app/devotional/2026-12-26", { mode: "navigate" });
+    expect((response as { body: string }).body).toBe(page("a"));
+    expect((await send("/_next/static/a.js?dpl=x")).response).toMatchObject({ status: 200 });
+  });
+
+  it("moves to a new version, dropping the old one's files", async () => {
+    site["/offline"] = page("a");
+    await run("install");
+    site["/offline"] = page("b");
+    await run("message", { type: "keep-offline-page" });
+    expect(inBox().join()).not.toContain("/a");
+    expect(inBox()).toContain("/_next/static/b.css");
+  });
+
+  it("keeps the working copy when the new one is incomplete or there's no connection", async () => {
+    site["/offline"] = page("a");
+    await run("install");
+    site["/offline"] = page("b");
+    site["/_next/static/b.css"] = null;
+    await run("message", { type: "keep-offline-page" });
+    expect(boxes.get("thcc-offline-v2")!.get("/offline")!.body).toBe(page("a"));
+    network = "down";
+    await run("message", { type: "keep-offline-page" });
+    expect(boxes.get("thcc-offline-v2")!.get("/offline")!.body).toBe(page("a"));
+  });
+
+  it("survives an update of the worker, which clears older versions only", async () => {
+    site["/offline"] = page("a");
+    boxes.set("thcc-shell-v1", new Map());
+    await run("install");
+    await run("activate");
+    expect([...boxes.keys()]).toEqual(["thcc-offline-v2"]);
+  });
+
+  it("goes with everything else on sign-out", async () => {
+    site["/offline"] = page("a");
+    await run("install");
+    await run("message", { type: "clear-caches" });
+    expect(boxes.size).toBe(0);
   });
 });
 

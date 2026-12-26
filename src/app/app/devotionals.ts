@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { isDay, lagosToday } from "@/lib/devotionals";
+import { searchFilter, searchWords } from "@/lib/devotional-search";
 import { devotionalColumns, toDevotionalView, type DevotionalRow, type DevotionalView } from "@/lib/devotional-view";
 
 /*
@@ -38,16 +39,35 @@ export const latestDevotional = cache(async (): Promise<DevotionalView | null> =
 
 export type DevotionalListItem = { date: string; title: string; verseRef?: string };
 
-/** Recent devotionals, newest first, for the list of past days. */
-export async function pastDevotionals(limit = 60): Promise<DevotionalListItem[]> {
+/** The latest released days in full, for the phone to keep (1.6). Fails loudly: an error isn't "none". */
+export async function releasedDevotionals(limit = 14): Promise<DevotionalView[]> {
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("devotionals")
-    .select("devotional_date, topic, memory_verse_ref")
+    .select(devotionalColumns)
     .eq("status", "approved")
     .lte("devotional_date", lagosToday())
     .order("devotional_date", { ascending: false })
     .limit(limit);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as DevotionalRow[]).map(toDevotionalView);
+}
+
+/**
+ * Released devotionals, newest first: the recent ones, or with `search` those holding every word
+ * typed, from the whole archive.
+ */
+export async function pastDevotionals({ search = "", limit = 60 }: { search?: string; limit?: number } = {}): Promise<DevotionalListItem[]> {
+  const words = searchWords(search);
+  if (search.trim() && words.length === 0) return [];
+  const supabase = await createClient();
+  let query = supabase
+    .from("devotionals")
+    .select("devotional_date, topic, memory_verse_ref")
+    .eq("status", "approved")
+    .lte("devotional_date", lagosToday());
+  for (const word of words) query = query.or(searchFilter(word));
+  const { data } = await query.order("devotional_date", { ascending: false }).limit(limit);
   return (data ?? []).map((r) => ({
     date: r.devotional_date as string,
     title: (r.topic as string).trim(),

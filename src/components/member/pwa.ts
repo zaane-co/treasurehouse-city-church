@@ -2,7 +2,9 @@
  * Small browser helpers for the installed member app (roadmap 0.21). Client-side only.
  */
 
-/** Asks the service worker and the browser to forget every saved file. Used on sign-out. */
+import { forgetDevotionals } from "@/lib/saved-devotionals";
+
+/** Asks the service worker and the browser to forget every saved file and devotional. Used on sign-out. */
 export async function clearOfflineData() {
   try {
     navigator.serviceWorker?.controller?.postMessage({ type: "clear-caches" });
@@ -13,6 +15,7 @@ export async function clearOfflineData() {
   } catch {
     // Nothing to clear, or storage is blocked: signing out still goes ahead.
   }
+  await forgetDevotionals().catch(() => {});
 }
 
 /** True when the app is running from the home screen rather than a browser tab. */

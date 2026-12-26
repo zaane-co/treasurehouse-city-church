@@ -2,38 +2,67 @@
 //
 // What it keeps, and nothing else:
 //   - the app's build files (/_next/static), icons and logos: shared by everyone, no personal data
-//   - /offline: shown when an /app screen is opened with no connection
+//   - /offline and its own files: shown when an /app screen is opened with no connection. It reads
+//     the devotionals saved on the phone (1.6), which the app keeps in IndexedDB, not here
 // Member pages (/app/...) hold personal data such as giving history, so they always come from the
 // network and are never cached here; offline copies of personal data are 0.23's job, kept per account.
 // Everything else passes straight through: other methods, other sites (Supabase, Turnstile, Resend),
 // sign-in pages, /admin, /auth, /api, public forms and Next's data requests.
 
-const VERSION = "v1";
+const VERSION = "v2";
 const CACHE = `thcc-shell-${VERSION}`;
+// Kept apart from the build files, so trimming those never takes a file this page needs.
+const OFFLINE_CACHE = `thcc-offline-${VERSION}`;
 const OFFLINE_URL = "/offline";
-const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png"];
+const OFFLINE_ICON = "/icons/icon-192.png";
+const BUILD_FILES = /\/_next\/static\/[^"'\\\s<>()]+/g;
 const MAX_ENTRIES = 300;
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
-      .then(() => self.skipWaiting()),
+// Saves the offline page with every script, style and font it names. If one can't be fetched, the
+// copy already there stays: an older page that works beats a newer one that doesn't.
+async function keepOfflinePage() {
+  const page = await fetch(OFFLINE_URL, { cache: "no-cache" });
+  if (!page.ok || page.redirected) throw new Error("no offline page");
+  const files = new Set((await page.clone().text()).match(BUILD_FILES));
+  files.add(OFFLINE_ICON);
+  const cache = await caches.open(OFFLINE_CACHE);
+  const kept = await Promise.all(
+    [...files].map(async (file) => {
+      if (file !== OFFLINE_ICON && (await cache.match(file))) return true;
+      const response = await fetch(file).catch(() => null);
+      if (response && response.ok) await cache.put(file, response);
+      return Boolean(response && response.ok);
+    }),
   );
+  if (kept.includes(false) && (await cache.match(OFFLINE_URL))) return;
+  await cache.put(OFFLINE_URL, page);
+  // Files only an older version of the page used.
+  for (const request of await cache.keys()) {
+    const url = new URL(request.url);
+    const path = url.pathname + url.search;
+    if (path !== OFFLINE_URL && !files.has(path)) await cache.delete(request);
+  }
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(keepOfflinePage().then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== OFFLINE_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
-// The app asks for this on sign-out, so nothing is left behind for the next person.
+// The app asks for the first on sign-out, so nothing is left behind for the next person, and for
+// the second after saving devotionals, so the page that shows them is there and up to date.
 self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "keep-offline-page") {
+    event.waitUntil(keepOfflinePage().catch(() => {}));
+  }
   if (event.data && event.data.type === "clear-caches") {
     event.waitUntil(caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))));
   }
@@ -67,7 +96,7 @@ self.addEventListener("fetch", (event) => {
   if (isShared(url)) {
     event.respondWith(
       caches.open(CACHE).then(async (cache) => {
-        const saved = await cache.match(request);
+        const saved = await caches.match(request);
         if (saved) return saved;
         const response = await fetch(request);
         if (response.ok && response.type === "basic") {

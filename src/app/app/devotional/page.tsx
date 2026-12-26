@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import Form from "next/form";
 import Link from "next/link";
-import { BookOpen, ChevronRight } from "lucide-react";
+import { BookOpen, ChevronRight, Search } from "lucide-react";
 import { ScreenTitle } from "@/components/member/ui";
 import { devotionalHref } from "@/lib/devotional-view";
 import { formatDay, lagosToday } from "@/lib/devotionals";
@@ -8,8 +9,12 @@ import { pastDevotionals } from "../devotionals";
 
 export const metadata: Metadata = { title: "Devotionals" };
 
-export default async function DevotionalsPage() {
-  const items = await pastDevotionals();
+type Props = { searchParams: Promise<{ q?: string | string[] }> };
+
+export default async function DevotionalsPage({ searchParams }: Props) {
+  const { q } = await searchParams;
+  const search = (typeof q === "string" ? q : "").trim().slice(0, 100);
+  const items = await pastDevotionals({ search });
   const today = lagosToday();
 
   // Group by month, newest first: "December 2026".
@@ -23,7 +28,45 @@ export default async function DevotionalsPage() {
     <>
       <ScreenTitle title="Devotionals" subtitle="Every day's message, from today back." />
 
-      {items.length === 0 ? (
+      <Form action="/app/devotional" role="search" className="mb-6 flex max-w-xl gap-2">
+        <label htmlFor="devotional-search" className="sr-only">
+          Search devotionals
+        </label>
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" aria-hidden />
+          <input
+            key={search}
+            id="devotional-search"
+            name="q"
+            type="search"
+            maxLength={100}
+            defaultValue={search}
+            placeholder="Topic, word or Bible verse"
+            className="h-12 w-full rounded-xl border border-border bg-card pl-11 pr-3 text-base text-foreground placeholder:text-muted focus:border-accent-dark focus:outline-none focus:ring-2 focus:ring-accent/60"
+          />
+        </div>
+        <button type="submit" className="min-h-12 shrink-0 rounded-xl bg-navy px-5 text-sm font-semibold text-accent">
+          Search
+        </button>
+      </Form>
+
+      {search && (
+        <p role="status" className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-sm text-muted">
+          <span>
+            {items.length === 0 ? "Nothing found" : items.length === 60 ? "The latest 60 devotionals" : `${items.length} ${items.length === 1 ? "devotional" : "devotionals"}`} for
+            “{search}”
+          </span>
+          <Link href="/app/devotional" className="font-medium text-accent-ink hover:underline">
+            Clear search
+          </Link>
+        </p>
+      )}
+
+      {items.length === 0 && search ? (
+        <p className="rounded-3xl bg-(--soft-2) p-6 text-sm text-muted">
+          Try one word, such as “faith”, or a Bible book, such as “Psalm”.
+        </p>
+      ) : items.length === 0 ? (
         <div className="flex flex-col items-start gap-3 rounded-3xl bg-(--soft-2) p-6 lg:p-8">
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-navy text-accent">
             <BookOpen className="h-6 w-6" aria-hidden />
