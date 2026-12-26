@@ -372,6 +372,31 @@ export type Database = {
           },
         ]
       }
+      bible_verses: {
+        Row: {
+          book: string
+          chapter: number
+          text: string
+          translation: string
+          verse: number
+        }
+        ComputedFields: never
+        Insert: {
+          book: string
+          chapter: number
+          text: string
+          translation: string
+          verse: number
+        }
+        Update: {
+          book?: string
+          chapter?: number
+          text?: string
+          translation?: string
+          verse?: number
+        }
+        Relationships: []
+      }
       branch_access: {
         Row: {
           branch_id: string
@@ -2773,6 +2798,57 @@ export type Database = {
         }
         Relationships: []
       }
+      study_items: {
+        Row: {
+          anchor: string | null
+          color: string | null
+          deleted: boolean
+          devotional_date: string
+          edited_at: string
+          id: string
+          kind: string
+          note: string | null
+          profile_id: string
+          quote: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          anchor?: string | null
+          color?: string | null
+          deleted?: boolean
+          devotional_date: string
+          edited_at: string
+          id: string
+          kind: string
+          note?: string | null
+          profile_id: string
+          quote?: string | null
+          version?: number
+        }
+        Update: {
+          anchor?: string | null
+          color?: string | null
+          deleted?: boolean
+          devotional_date?: string
+          edited_at?: string
+          id?: string
+          kind?: string
+          note?: string | null
+          profile_id?: string
+          quote?: string | null
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "study_items_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       uploads: {
         Row: {
           byte_size: number
@@ -2945,6 +3021,26 @@ export type Database = {
         }
         Returns: Json
       }
+      bible_book: {
+        Args: { p_book: string; p_translation: string }
+        Returns: Json
+      }
+      bible_passage: {
+        Args: {
+          p_book: string
+          p_chapter: number
+          p_chapter_end?: number
+          p_translation: string
+          p_verse_end?: number
+          p_verse_start?: number
+        }
+        Returns: {
+          book: string
+          chapter: number
+          text: string
+          verse: number
+        }[]
+      }
       cancel_broadcast: { Args: { p_broadcast_id: string }; Returns: boolean }
       claim_jobs: {
         Args: { p_lease_seconds?: number; p_limit?: number }
@@ -3057,6 +3153,10 @@ export type Database = {
         }
         Returns: string
       }
+      remove_staff_role: {
+        Args: { p_organization_id?: string; p_profile_id: string }
+        Returns: undefined
+      }
       remove_upload: { Args: { p_upload_id: string }; Returns: Json }
       resolve_link_request: {
         Args: { p_member_id: string; p_request_id: string }
@@ -3065,6 +3165,10 @@ export type Database = {
       review_link_request: {
         Args: { p_member_id?: string; p_request_id: string }
         Returns: undefined
+      }
+      revoke_device: {
+        Args: { p_device_id: string; p_organization_id?: string }
+        Returns: boolean
       }
       revoke_sessions: { Args: { p_profile_id: string }; Returns: number }
       run_housekeeping: { Args: Record<PropertyKey, never>; Returns: Json }
@@ -3077,12 +3181,28 @@ export type Database = {
         }
         Returns: string
       }
+      set_branch_access: {
+        Args: {
+          p_branch_ids: string[]
+          p_organization_id?: string
+          p_profile_id: string
+        }
+        Returns: undefined
+      }
       set_devotional_reminder_time: {
         Args: { p_time: string }
         Returns: undefined
       }
       set_notification_preference: {
         Args: { p_category: string; p_enabled: boolean }
+        Returns: undefined
+      }
+      set_staff_role: {
+        Args: {
+          p_organization_id?: string
+          p_profile_id: string
+          p_role: Database["public"]["Enums"]["church_role"]
+        }
         Returns: undefined
       }
       sign_out_device: { Args: { p_device_id: string }; Returns: boolean }
@@ -3094,6 +3214,10 @@ export type Database = {
       submit_intake: {
         Args: { p_entry: Json; p_slug: string }
         Returns: boolean
+      }
+      sync_study_items: {
+        Args: { p_items?: Json; p_since?: number }
+        Returns: Json
       }
       touch_device: {
         Args: { p_label?: string; p_user_agent?: string }

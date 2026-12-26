@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { isUploadPurpose, uploadProblem, uploadRules } from "@/lib/uploads";
+import { isUploadPurpose, storedType, uploadProblem, uploadRules } from "@/lib/uploads";
 import { publicFileUrl, putObject, storageReady } from "@/lib/r2";
 import { sameOrigin } from "@/lib/same-origin";
 
@@ -26,10 +26,12 @@ export async function POST(request: NextRequest) {
   if (declaredLength > rule.maxBytes) {
     return NextResponse.json({ error: `The file is too large: the most is ${Math.round(rule.maxBytes / 1024 / 1024)} MB.` }, { status: 413 });
   }
-  const contentType = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  const declaredType = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
   const bytes = new Uint8Array(await request.arrayBuffer());
-  const problem = uploadProblem(purpose, contentType, bytes);
+  const problem = uploadProblem(purpose, declaredType, bytes);
   if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+  // Stored under its usual name (an iPhone's audio/x-m4a becomes audio/mp4), so every browser plays it.
+  const contentType = storedType(declaredType, bytes) ?? declaredType;
 
   const supabase = await createClient();
   const { data: started, error } = await supabase.rpc("begin_upload", {

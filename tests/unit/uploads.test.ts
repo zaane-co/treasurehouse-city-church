@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { sniffType, uploadProblem } from "@/lib/uploads";
+import { sniffType, storedType, uploadProblem } from "@/lib/uploads";
 import { sameOrigin } from "@/lib/same-origin";
 
 const state = vi.hoisted(() => ({
@@ -69,6 +69,48 @@ describe("what a file really is", () => {
     expect(uploadProblem("avatar", "image/jpeg", new Uint8Array())).toBe("The file is empty.");
     expect(uploadProblem("avatar", "application/pdf", new TextEncoder().encode("%PDF-1.7"))).toMatch(/isn't accepted/);
     expect(uploadProblem("document", "application/pdf", new TextEncoder().encode("%PDF-1.7"))).toBeNull();
+  });
+});
+
+describe("devotional audio (1.3)", () => {
+  const bytes = (...b: number[]) => new Uint8Array([...b, ...new Array(16).fill(0)]);
+  const id3 = () => new TextEncoder().encode("ID3\u0004\u0000\u0000\u0000\u0000\u0000\u0000");
+  const mp3Frame = () => bytes(0xff, 0xfb, 0x90, 0x64);
+  const m4a = () => new TextEncoder().encode("\u0000\u0000\u0000\u0020ftypM4A \u0000\u0000\u0000\u0000");
+  const adts = () => bytes(0xff, 0xf1, 0x50, 0x80);
+  const webm = () => bytes(0x1a, 0x45, 0xdf, 0xa3);
+
+  it("reads MP3, M4A, AAC and WebM from their first bytes", () => {
+    expect(sniffType(id3())).toBe("audio/mpeg");
+    expect(sniffType(mp3Frame())).toBe("audio/mpeg");
+    expect(sniffType(m4a())).toBe("audio/mp4");
+    expect(sniffType(adts())).toBe("audio/aac");
+    expect(sniffType(webm())).toBe("audio/webm");
+    expect(sniffType(new TextEncoder().encode("RIFF\0\0\0\0WAVEfmt "))).toBeNull();
+  });
+
+  it("a JPEG is never taken for audio", () => {
+    expect(sniffType(jpeg())).toBe("image/jpeg");
+  });
+
+  it("stores an iPhone voice memo as audio/mp4, whatever the browser called it", () => {
+    expect(storedType("audio/x-m4a", m4a())).toBe("audio/mp4");
+    expect(storedType("audio/aac", m4a())).toBe("audio/mp4");
+    expect(storedType("audio/mp4", m4a())).toBe("audio/mp4");
+    expect(storedType("audio/aac", adts())).toBe("audio/aac");
+    expect(storedType("audio/mp3", id3())).toBe("audio/mpeg");
+  });
+
+  it("accepts real audio and refuses anything pretending to be it", () => {
+    expect(uploadProblem("devotional_audio", "audio/x-m4a", m4a())).toBeNull();
+    expect(uploadProblem("devotional_audio", "audio/aac", m4a())).toBeNull();
+    expect(uploadProblem("devotional_audio", "audio/mpeg", id3())).toBeNull();
+    expect(uploadProblem("devotional_audio", "audio/webm", webm())).toBeNull();
+    expect(uploadProblem("devotional_audio", "audio/mpeg", new TextEncoder().encode("<html>"))).toBe("The file doesn't match its type.");
+    expect(uploadProblem("devotional_audio", "audio/mpeg", m4a())).toBe("The file doesn't match its type.");
+    expect(uploadProblem("devotional_audio", "audio/wav", new TextEncoder().encode("RIFF\0\0\0\0WAVE"))).toMatch(/isn't accepted/);
+    expect(uploadProblem("devotional_audio", "image/jpeg", jpeg())).toMatch(/isn't accepted/);
+    expect(uploadProblem("avatar", "audio/mpeg", id3())).toMatch(/isn't accepted/);
   });
 });
 

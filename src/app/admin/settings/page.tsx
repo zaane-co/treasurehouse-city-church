@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { Coins, Info, ShieldCheck, UserPlus, UsersRound } from "lucide-react";
 import { requireAccess } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { firstParam } from "@/lib/format";
+import { firstParam, formatDateTime } from "@/lib/format";
 import { roleLabels, rolePrecedence, staffRoles, type Role } from "@/lib/permissions";
-import { addStaff, revokeSessions, setPreferredCurrency, updateRole } from "./actions";
+import { addStaff, revokeDevice, revokeSessions, setBranchAccess, setPreferredCurrency, updateRole } from "./actions";
 import { currencies, currencyLabels } from "@/lib/currency";
 import { preferredCurrency } from "@/lib/org";
 import { Badge, Card, EmptyState, Field, Flash, PageHeader, SelectField, SubmitButton } from "@/components/admin/ui";
@@ -36,6 +36,25 @@ export default async function SettingsPage({
     .order("created_at");
 
   const roleOptions = rolePrecedence.map((r) => ({ value: r, label: roleLabels[r] }));
+  const staffIds = (people ?? []).map((p) => p.id);
+  // Branches each person covers, and the devices they're signed in on (roadmap 1.12). The
+  // database only shows a Super Admin the devices of their own church's staff.
+  const [{ data: branches }, { data: access }, { data: devices }] = await Promise.all([
+    db.from("branches").select("id, name").eq("organization_id", profile.organizationId).order("name"),
+    staffIds.length
+      ? db.from("branch_access").select("profile_id, branch_id").in("profile_id", staffIds)
+      : Promise.resolve({ data: [] as { profile_id: string; branch_id: string }[] }),
+    staffIds.length
+      ? db
+          .from("devices")
+          .select("id, profile_id, label, last_seen_at")
+          .in("profile_id", staffIds)
+          .is("revoked_at", null)
+          .order("last_seen_at", { ascending: false })
+      : Promise.resolve({ data: [] as { id: string; profile_id: string | null; label: string | null; last_seen_at: string }[] }),
+  ]);
+  const branchesOf = (id: string) => new Set((access ?? []).filter((a) => a.profile_id === id).map((a) => a.branch_id));
+  const devicesOf = (id: string) => (devices ?? []).filter((d) => d.profile_id === id);
   const preferred = await preferredCurrency(profile.organizationId);
   const team = (people ?? []).map((p) => ({
     ...p,
@@ -61,7 +80,7 @@ export default async function SettingsPage({
               {team.map((p) => {
                 const isMe = p.id === profile.id;
                 return (
-                  <li key={p.id} className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center">
+                  <li key={p.id} className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:flex-wrap sm:items-center">
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                       <span
                         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
@@ -111,6 +130,62 @@ export default async function SettingsPage({
                           Sign out everywhere
                         </SubmitButton>
                       </form>
+                    )}
+                    {!isMe && (
+                      <details className="pl-[52px] text-sm sm:basis-full">
+                        <summary className="cursor-pointer text-muted hover:text-foreground">
+                          Branches and devices
+                        </summary>
+                        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                          <form action={setBranchAccess} className="space-y-2">
+                            <input type="hidden" name="id" value={p.id} />
+                            <p className="font-medium text-foreground">Branches they cover</p>
+                            {(branches ?? []).length === 0 ? (
+                              <p className="text-muted">This church has no branches yet.</p>
+                            ) : (
+                              (branches ?? []).map((b) => (
+                                <label key={b.id} className="flex items-center gap-2">
+                                  <input
+                                    type="checkbox"
+                                    name="branch"
+                                    value={b.id}
+                                    defaultChecked={branchesOf(p.id).has(b.id)}
+                                    className="h-4 w-4 rounded border-border"
+                                  />
+                                  {b.name}
+                                </label>
+                              ))
+                            )}
+                            <p className="text-xs text-muted">None ticked: the whole church.</p>
+                            <SubmitButton size="sm" variant="secondary">
+                              Save branches
+                            </SubmitButton>
+                          </form>
+                          <div className="space-y-2">
+                            <p className="font-medium text-foreground">Signed in on</p>
+                            {devicesOf(p.id).length === 0 ? (
+                              <p className="text-muted">No devices recorded.</p>
+                            ) : (
+                              <ul className="space-y-2">
+                                {devicesOf(p.id).map((d) => (
+                                  <li key={d.id}>
+                                    <form action={revokeDevice} className="flex items-center justify-between gap-2">
+                                      <input type="hidden" name="device" value={d.id} />
+                                      <span>
+                                        <span className="block text-foreground">{d.label || "Unknown device"}</span>
+                                        <span className="block text-xs text-muted">Last used {formatDateTime(d.last_seen_at)}</span>
+                                      </span>
+                                      <SubmitButton size="sm" variant="ghost">
+                                        Sign out
+                                      </SubmitButton>
+                                    </form>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        </div>
+                      </details>
                     )}
                   </li>
                 );

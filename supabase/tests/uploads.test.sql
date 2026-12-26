@@ -23,6 +23,15 @@ insert into checks (name, uid, q, want, extra) values
   ('an SVG is not accepted (it can carry scripts)',  'c6000000-0000-4000-8000-000000000001', pg_temp.up('avatar', 'image/svg+xml', 1000), -1, '{}'),
   ('an empty file is refused',                       'c6000000-0000-4000-8000-000000000001', pg_temp.up('avatar', 'image/jpeg', 0), -1, '{}'),
   ('an unknown kind of file is refused',             'c6000000-0000-4000-8000-000000000001', pg_temp.up('sermon_audio', 'audio/mpeg', 1000), -1, '{}'),
+-- Devotional audio (1.3): the roles that write devotionals, 4 MB at most
+  ('an administrator can upload devotional audio',   'c4000000-0000-4000-8000-000000000001', pg_temp.up('devotional_audio', 'audio/mp4', 3500000), 1, '{}'),
+  ('and a pastor, as MP3',                           'c2000000-0000-4000-8000-000000000001', pg_temp.up('devotional_audio', 'audio/mpeg', 2000000), 1, '{}'),
+  ('a member cannot',                                'c6000000-0000-4000-8000-000000000001', pg_temp.up('devotional_audio', 'audio/mpeg', 2000000), -1, '{}'),
+  ('nor a finance officer',                          'c5000000-0000-4000-8000-000000000001', pg_temp.up('devotional_audio', 'audio/mpeg', 2000000), -1, '{}'),
+  ('audio over 4 MB is refused',                     'c4000000-0000-4000-8000-000000000001', pg_temp.up('devotional_audio', 'audio/mpeg', 4194305), -1, '{}'),
+  ('a WAV file is not accepted',                     'c4000000-0000-4000-8000-000000000001', pg_temp.up('devotional_audio', 'audio/wav', 1000), -1, '{}'),
+  ('audio is not a photo',                           'c6000000-0000-4000-8000-000000000001', pg_temp.up('avatar', 'audio/mpeg', 1000), -1, '{}'),
+  ('audio is kept as public .m4a',                   null, $q$select count(*) from public.uploads where purpose = 'devotional_audio' and object_key like 'public/a0000000-0000-4000-8000-000000000001/devotional_audio/%.m4a' and visibility = 'public'$q$, 1, '{}'),
 -- Nobody writes the table directly
   ('nobody can add a row directly',                  'c6000000-0000-4000-8000-000000000001', $q$with x as (insert into public.uploads (organization_id, owner_profile_id, purpose, visibility, object_key, content_type, byte_size) values ('a0000000-0000-4000-8000-000000000001', 'f6000000-0000-4000-8000-000000000001', 'avatar', 'public', 'public/x', 'image/jpeg', 1) returning 1) select count(*) from x$q$, -1, '{}'),
   ('nobody can mark a file public directly',         'c2000000-0000-4000-8000-000000000001', $q$with x as (update public.uploads set visibility = 'public' returning 1) select count(*) from x$q$, -1, '{}'),

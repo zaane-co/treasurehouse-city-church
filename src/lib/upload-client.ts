@@ -49,7 +49,7 @@ export async function sendUpload(
  */
 export async function uploadPhoto(
   file: Blob & { name?: string },
-  purpose: Exclude<UploadPurpose, "document">,
+  purpose: Exclude<UploadPurpose, "document" | "devotional_audio">,
   fetchImpl: typeof fetch = fetch,
 ): Promise<UploadResult> {
   let photo: File;
