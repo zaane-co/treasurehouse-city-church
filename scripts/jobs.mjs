@@ -4,6 +4,9 @@
 //
 //   node --env-file=.env scripts/jobs.mjs setup    deploy the worker, make a new shared secret and
 //                                                  connect pg_cron to it (run again to rotate it)
+//   node --env-file=.env scripts/jobs.mjs deploy   deploy the worker again, keeping its secret
+//   node --env-file=.env scripts/jobs.mjs vapid [--subject https://...] [--rotate]
+//                                                  make the Web Push (VAPID) keys, once (0.17)
 //   node --env-file=.env scripts/jobs.mjs ping     queue a test job now and wake the worker
 //   node --env-file=.env scripts/jobs.mjs status   the last 15 jobs
 //
@@ -70,14 +73,52 @@ async function setup() {
     select decrypted_secret as v from vault.decrypted_secrets where name = 'jobs_worker_secret';`);
   const secret = rows?.[0]?.v;
   if (!secret) throw new Error("the secret was not stored");
-  await call(
-    `${api}/secrets`,
-    { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify([{ name: "JOBS_SECRET", value: secret }]) },
-    "function secret",
-  );
+  await setSecrets([{ name: "JOBS_SECRET", value: secret }]);
   console.log("connected pg_cron -> jobs-worker with a new secret (stored in Vault and the function's secrets)");
   const cron = await sql(`select schedule, active from cron.job where jobname = 'jobs-tick'`, true);
   console.log(cron?.length ? `tick      every minute (${cron[0].schedule}), active: ${cron[0].active}` : "tick      MISSING: run npm run db:migrate");
+}
+
+const setSecrets = (secrets) =>
+  call(
+    `${api}/secrets`,
+    { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify(secrets) },
+    "function secret",
+  );
+
+// Web Push keys. The private key goes only into the worker's secrets; the public key, which
+// browsers need to subscribe, into Vault, where public.push_public_key() hands it out. Making new
+// keys cuts off every phone that already subscribed, so it needs --rotate.
+async function vapid() {
+  const rotate = process.argv.includes("--rotate");
+  const at = process.argv.indexOf("--subject");
+  const subject = at > 0 ? process.argv[at + 1] : `https://${ref}.supabase.co`;
+  if (!/^(https:\/\/|mailto:)/.test(subject ?? "")) throw new Error("--subject must start with https:// or mailto:");
+  const existing = await sql(`select count(*)::int as n from vault.secrets where name = 'vapid_public_key'`, true);
+  if (existing?.[0]?.n && !rotate) {
+    console.log("VAPID keys exist already. Pass --rotate to replace them (every subscribed phone must subscribe again).");
+    return;
+  }
+  const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const publicKey = Buffer.from(await crypto.subtle.exportKey("raw", keys.publicKey)).toString("base64url");
+  const privateKey = (await crypto.subtle.exportKey("jwk", keys.privateKey)).d;
+  await setSecrets([
+    { name: "VAPID_PUBLIC_KEY", value: publicKey },
+    { name: "VAPID_PRIVATE_KEY", value: privateKey },
+    { name: "VAPID_SUBJECT", value: subject },
+  ]);
+  if (!/^[A-Za-z0-9_-]+$/.test(publicKey)) throw new Error("unexpected key format");
+  await sql(`
+    do $$
+    declare sid uuid;
+    begin
+      select id into sid from vault.secrets where name = 'vapid_public_key';
+      if sid is null then perform vault.create_secret('${publicKey}', 'vapid_public_key', 'Web Push public key (public by design)');
+      else perform vault.update_secret(sid, '${publicKey}'); end if;
+    end $$;`);
+  if (rotate) await sql(`delete from public.push_subscriptions`);
+  console.log(`VAPID keys ${rotate ? "replaced; old subscriptions removed" : "made"}. Subject: ${subject}`);
+  console.log(`public key (safe to share): ${publicKey}`);
 }
 
 async function ping() {
@@ -104,10 +145,12 @@ async function status() {
 const command = process.argv[2];
 try {
   if (command === "setup") await setup();
+  else if (command === "deploy") await deploy();
+  else if (command === "vapid") await vapid();
   else if (command === "ping") await ping();
   else if (command === "status") await status();
   else {
-    console.error("usage: node --env-file=.env scripts/jobs.mjs setup | ping | status");
+    console.error("usage: node --env-file=.env scripts/jobs.mjs setup | deploy | vapid | ping | status");
     process.exit(1);
   }
 } catch (e) {

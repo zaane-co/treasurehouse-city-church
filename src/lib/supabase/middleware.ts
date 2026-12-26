@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { sessionCookieOptions } from './cookies'
+import { deviceLabel } from '@/lib/devices'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function updateSession(request: NextRequest) {
@@ -42,8 +43,28 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
+  // Devices (roadmap 0.13): note this browser in `devices`, at most once every 15 minutes, so
+  // people can see and sign out where they're signed in. A short cookie remembers it was done.
+  if (user && loginFor) {
+    const seen = request.cookies.get(DEVICE_COOKIE)?.value
+    if (seen !== user.id) {
+      try {
+        const userAgent = request.headers.get('user-agent')
+        await supabase.rpc('touch_device', {
+          p_label: deviceLabel(userAgent),
+          p_user_agent: userAgent?.slice(0, 300) ?? undefined,
+        })
+        supabaseResponse.cookies.set(DEVICE_COOKIE, user.id, { ...sessionCookieOptions, maxAge: 15 * 60 })
+      } catch {
+        // Never hold a page up for this.
+      }
+    }
+  }
+
   return supabaseResponse
 }
+
+const DEVICE_COOKIE = 'thcc_device_seen'
 
 /** Staff areas send people to the staff sign-in, the member app to the member sign-in. */
 export function signInPageFor(pathname: string): string | null {

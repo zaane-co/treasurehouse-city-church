@@ -1,0 +1,63 @@
+# Checks on every pull request and every push to main (roadmap 0.4).
+#
+#   app       lint, type check and unit tests
+#   database  a local Supabase built from supabase/migrations alone (so the migrations must
+#             apply cleanly from nothing), then every access-rule test in supabase/tests
+#
+# To make a failing check block merging: GitHub > Settings > Branches > add a rule for main >
+# "Require status checks to pass" and pick both checks below.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Lint, types and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  database:
+    name: Migrations and access rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      # Only the database, auth and API are needed; the rest is skipped to start faster.
+      - name: Start Supabase from the migrations and the seed
+        run: supabase start -x studio,imgproxy,realtime,storage-api,edge-runtime,logflare,vector,supavisor,postgres-meta
+      - name: Access-rule tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: node scripts/db.mjs test
+      - name: Seed only ever touches local databases
+        run: |
+          grep -q "sample church" supabase/seed.sql
+          ! grep -rq "seed.sql" scripts/db.mjs

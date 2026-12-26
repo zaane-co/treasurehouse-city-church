@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { supabaseConfigured } from "@/lib/auth";
 import { formState, parseQuestions } from "@/lib/intake";
 import { site } from "@/lib/site";
@@ -13,12 +13,19 @@ export const dynamic = "force-dynamic";
 
 const loadForm = cache(async (slug: string) => {
   if (!supabaseConfigured || !/^[a-z0-9-]{1,80}$/.test(slug)) return null;
-  const { data } = await createAdminClient()
-    .from("intake_forms")
-    .select("slug, title, description, form_type, questions, is_published, closes_at")
-    .eq("slug", slug)
-    .maybeSingle();
-  return data;
+  // Visitors aren't signed in: public_intake_form() shows a published form's questions and
+  // nothing of a draft beyond its title.
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("public_intake_form", { p_slug: slug });
+  return (data ?? null) as {
+    slug: string;
+    title: string;
+    description: string | null;
+    form_type: string;
+    questions: unknown;
+    is_published: boolean;
+    closes_at: string | null;
+  } | null;
 });
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {

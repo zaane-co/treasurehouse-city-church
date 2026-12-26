@@ -1,6 +1,6 @@
 "use server";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import {
   formState,
   genderOptions,
@@ -36,12 +36,9 @@ export async function submitIntake(_prev: SubmitState, form: FormData): Promise<
   }
 
   const slug = field(form, "slug", 80);
-  const db = createAdminClient();
-  const { data: intake } = await db
-    .from("intake_forms")
-    .select("id, organization_id, form_type, questions, is_published, closes_at")
-    .eq("slug", slug)
-    .maybeSingle();
+  const db = await createClient();
+  const { data: found } = await db.rpc("public_intake_form", { p_slug: slug });
+  const intake = found as { form_type: string; questions: unknown; is_published: boolean; closes_at: string | null } | null;
   if (!intake || formState(intake) !== "open") {
     return { status: "error", message: "This form is no longer taking entries.", values };
   }
@@ -76,19 +73,21 @@ export async function submitIntake(_prev: SubmitState, form: FormData): Promise<
     return { status: "error", message: "Please check the highlighted fields.", errors, values };
   }
 
-  const { error } = await db.from("intake_submissions").insert({
-    organization_id: intake.organization_id,
-    form_id: intake.id,
-    first_name: firstName,
-    last_name: lastName,
-    phone: phone || null,
-    email: email || null,
-    gender: gender || null,
-    area: field(form, "area", 120) || null,
-    heard_about: intake.form_type === "member" ? null : field(form, "heard_about", 120) || null,
-    prayer_request: field(form, "prayer_request", 2000) || null,
-    answers,
-    source: field(form, "mode", 10) === "kiosk" ? "kiosk" : "link",
+  // The database checks all of this again (submit_intake), since anyone can call it directly.
+  const { error } = await db.rpc("submit_intake", {
+    p_slug: slug,
+    p_entry: {
+      first_name: firstName,
+      last_name: lastName,
+      phone: phone || null,
+      email: email || null,
+      gender: gender || null,
+      area: field(form, "area", 120) || null,
+      heard_about: intake.form_type === "member" ? null : field(form, "heard_about", 120) || null,
+      prayer_request: field(form, "prayer_request", 2000) || null,
+      answers,
+      source: field(form, "mode", 10) === "kiosk" ? "kiosk" : "link",
+    },
   });
   if (error) {
     return { status: "error", message: "Something went wrong saving your details. Please try again.", values };

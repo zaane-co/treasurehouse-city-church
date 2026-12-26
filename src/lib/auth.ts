@@ -4,7 +4,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { canOpen, rolePrecedence, type Role } from "@/lib/permissions";
 import { stepUpPages, stepUpStatus, verifyHref } from "@/lib/step-up";
-import { recordDevice } from "@/lib/devices";
 
 export const supabaseConfigured = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL &&
@@ -96,6 +95,5 @@ export async function requireAccess(href: string): Promise<StaffProfile> {
   if (profile.role === "member") redirect("/admin/login?error=no-access");
   if (!canOpen(profile.role, href)) redirect("/admin");
   if (stepUpPages.includes(href) && !(await stepUpStatus()).verified) redirect(verifyHref(href));
-  await recordDevice(await createClient());
   return profile;
 }

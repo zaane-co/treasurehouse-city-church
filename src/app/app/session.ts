@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { profileFor, supabaseConfigured } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { parseClaim, type LinkStatus } from "@/lib/member-link";
-import { recordDevice } from "@/lib/devices";
 
 /** The sign-in server couldn't be reached: not the same as signed out (0.23). */
 export class ConnectionError extends Error {
@@ -47,8 +46,6 @@ export const getMemberSession = cache(async (): Promise<MemberSession> => {
   // sign-in page over a bad connection (0.23). The error screen offers to try again instead.
   if (!user && error && isAuthRetryableFetchError(error)) throw new ConnectionError();
   if (!user) redirect("/login");
-  // Lists this phone under the member's devices so a lost one can be signed out (P18).
-  await recordDevice(supabase);
 
   // Claim first: it may create the profile and add the member role that profileFor then reads.
   const claim = await supabase.rpc("claim_member_record");

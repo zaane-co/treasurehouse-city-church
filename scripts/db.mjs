@@ -8,6 +8,7 @@
 //
 //   npm run db:migrate -- --dry-run   show what would run
 //   npm run db:migrate                apply pending migrations in supabase/migrations
+//   npm run db:migrate -- --only <v>  apply only that pending version (comma-separate several)
 //   npm run db:types                  regenerate src/lib/database.types.ts
 //   npm run db:test                   run supabase/tests/*.test.sql against the live database
 //
@@ -136,6 +137,10 @@ create table if not exists supabase_migrations.schema_migrations (version text n
     const [version, ...rest] = path.basename(file, ".sql").split("_");
     const name = rest.join("_");
     if (applied.has(version)) continue;
+    if (only.length && !only.includes(version)) {
+      console.log(`skip    ${file} (not in --only)`);
+      continue;
+    }
     pending++;
     const sql = await readFile(path.join(dir, file), "utf8");
     const record = `insert into supabase_migrations.schema_migrations (version, name, statements) values (${literal(version)}, ${literal(name)}, array[${literal(sql)}]);`;
@@ -167,6 +172,10 @@ async function types() {
 }
 
 const [command, ...args] = process.argv.slice(2);
+// --only <version>[,<version>]: apply just these pending migrations, for when several sessions
+// have migrations waiting and each applies its own.
+const onlyAt = args.indexOf("--only");
+const only = onlyAt >= 0 ? (args[onlyAt + 1] ?? "").split(",").filter(Boolean) : [];
 if (command === "migrate") await migrate(args.includes("--dry-run"));
 else if (command === "types") await types();
 else if (command === "test") await test();
