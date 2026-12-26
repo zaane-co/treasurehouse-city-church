@@ -23,6 +23,9 @@ export const can = {
   manageGroups: ["super_admin", "pastor", "administrator"] as Role[],
   manageEvents: ["super_admin", "pastor", "administrator"] as Role[],
   manageAnnouncements: ["super_admin", "pastor", "administrator"] as Role[],
+  /** Daily devotionals: writing them, and passing them for members to read. */
+  writeDevotionals: ["super_admin", "pastor", "administrator"] as Role[],
+  approveDevotionals: ["super_admin", "pastor"] as Role[],
   manageRoles: ["super_admin"] as Role[],
   /** Public intake forms and approving their entries into the member directory. */
   manageForms: ["super_admin", "pastor", "administrator"] as Role[],
@@ -45,6 +48,7 @@ export type AdminNavItem = {
     | "departments"
     | "followup"
     | "events"
+    | "devotionals"
     | "communication"
     | "settings";
   roles: Role[];
@@ -58,6 +62,7 @@ export const adminNav: AdminNavItem[] = [
   { label: "Groups", href: "/admin/groups", group: "People", icon: "departments", roles: ["super_admin", "pastor", "administrator"] },
   { label: "Attendance & Services", href: "/admin/attendance", group: "Church life", icon: "attendance", roles: ["super_admin", "pastor", "administrator"] },
   { label: "Events", href: "/admin/events", group: "Church life", icon: "events", roles: ["super_admin", "pastor", "administrator"] },
+  { label: "Devotionals", href: "/admin/devotionals", group: "Church life", icon: "devotionals", roles: ["super_admin", "pastor", "administrator"] },
   { label: "Communication", href: "/admin/communication", group: "Church life", icon: "communication", roles: ["super_admin", "pastor", "administrator"] },
   { label: "Giving", href: "/admin/finance", group: "Finance", icon: "finance", roles: ["super_admin", "pastor", "finance_officer"] },
   { label: "Settings", href: "/admin/settings", group: "Admin", icon: "settings", roles: ["super_admin"] },

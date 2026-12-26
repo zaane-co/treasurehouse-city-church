@@ -3,9 +3,9 @@ import { adminNav, can, canOpen, rolePrecedence, staffRoles, type Role } from "@
 
 // The access matrix shown in the roles page. If a rule changes on purpose, change it here too.
 const opens: Record<Role, string[]> = {
-  super_admin: ["/admin", "/admin/members", "/admin/forms", "/admin/link-requests", "/admin/attendance", "/admin/finance", "/admin/groups", "/admin/events", "/admin/communication", "/admin/settings"],
-  pastor: ["/admin", "/admin/members", "/admin/forms", "/admin/link-requests", "/admin/attendance", "/admin/finance", "/admin/groups", "/admin/events", "/admin/communication"],
-  administrator: ["/admin", "/admin/members", "/admin/forms", "/admin/link-requests", "/admin/attendance", "/admin/groups", "/admin/events", "/admin/communication"],
+  super_admin: ["/admin", "/admin/members", "/admin/forms", "/admin/link-requests", "/admin/attendance", "/admin/finance", "/admin/groups", "/admin/events", "/admin/devotionals", "/admin/communication", "/admin/settings"],
+  pastor: ["/admin", "/admin/members", "/admin/forms", "/admin/link-requests", "/admin/attendance", "/admin/finance", "/admin/groups", "/admin/events", "/admin/devotionals", "/admin/communication"],
+  administrator: ["/admin", "/admin/members", "/admin/forms", "/admin/link-requests", "/admin/attendance", "/admin/groups", "/admin/events", "/admin/devotionals", "/admin/communication"],
   finance_officer: ["/admin", "/admin/finance"],
   member: [],
 };
@@ -33,6 +33,9 @@ describe("who may change records", () => {
   });
   it("pastoral notes are limited to Super Admin and Pastor", () => {
     expect(can.pastoralNotes).toEqual(["super_admin", "pastor"]);
+  });
+  it("only Super Admin and Pastor approve devotionals", () => {
+    expect(can.approveDevotionals).toEqual(["super_admin", "pastor"]);
   });
   it("no rule lets a member change anything", () => {
     for (const roles of Object.values(can)) expect(roles).not.toContain("member");

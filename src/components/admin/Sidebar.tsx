@@ -11,6 +11,7 @@ import {
   Network,
   HeartHandshake,
   CalendarDays,
+  BookOpen,
   Megaphone,
   Settings,
   PanelLeftClose,
@@ -27,6 +28,7 @@ const icons = {
   departments: Network,
   followup: HeartHandshake,
   events: CalendarDays,
+  devotionals: BookOpen,
   communication: Megaphone,
   settings: Settings,
 };
