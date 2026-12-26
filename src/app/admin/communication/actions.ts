@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import { actionContext, audit, backTo, text } from "@/lib/actions";
 import { can } from "@/lib/permissions";
 import { lagosLocalToIso } from "@/lib/lagos-time";
+import { lagosToday } from "@/lib/devotionals";
+import { isPinAudience, pinRolesFor, pinUntil } from "@/lib/pins";
+import type { Database } from "@/lib/database.types";
+
+type ChurchRole = Database["public"]["Enums"]["church_role"];
 
 const HREF = "/admin/communication";
 
@@ -17,6 +22,8 @@ export async function createAnnouncement(form: FormData) {
   const publishAt = lagosLocalToIso(text(form, "publish_at"));
   if (publishAt === undefined) backTo(HREF, { error: "Enter a valid publish time." });
   const notify = form.get("notify") === "on";
+  const pin = form.get("pin") === "on" ? readPin(form) : null;
+  if (pin && "error" in pin) backTo(HREF, { error: pin.error });
   if (notify && (title.length > 80 || body.length > 300)) {
     backTo(HREF, { error: "A notification needs a title under 80 characters and a message under 300. Shorten it, or untick the notification." });
   }
@@ -38,12 +45,13 @@ export async function createAnnouncement(form: FormData) {
       audience_reference_id: groupId,
       publish_at: publishAt ?? new Date().toISOString(),
       created_by_profile_id: profile.id,
+      ...(pin ? { pinned_until: pin.until, pin_roles: pin.roles } : {}),
     })
     .select("id")
     .single();
   if (error || !data) backTo(HREF, { error: "Could not save the announcement." });
 
-  await audit(db, profile, "announcement.create", "announcement", data.id);
+  await audit(db, profile, "announcement.create", "announcement", data.id, pin ? { pinned_until: pin.until, pin_roles: pin.roles } : {});
 
   // The notification goes to the same people who can see the announcement, at its publish time.
   // Sending is a job (0.16); the database decides whether this person may reach that audience.
@@ -75,4 +83,56 @@ export async function createAnnouncement(form: FormData) {
       ? { notice: done, error: "The notification could not be sent to that audience." }
       : { notice: notify ? `${done}, and members will be notified` : done },
   );
+}
+
+/** The pin fields of a form: the last day to keep it on Home, and who sees the pin. */
+function readPin(form: FormData): { until: string; roles: ChurchRole[] | null } | { error: string } {
+  const audience = text(form, "pin_for") ?? "everyone";
+  if (!isPinAudience(audience)) return { error: "Choose who sees the pinned announcement." };
+  const until = pinUntil(text(form, "pin_until"), lagosToday());
+  if ("error" in until) return until;
+  return { until: until.iso, roles: pinRolesFor(audience) as ChurchRole[] | null };
+}
+
+/** Pins an announcement to Home until the end of the chosen day, for everyone, members or staff. */
+export async function pinAnnouncement(form: FormData) {
+  const { profile, db } = await actionContext(HREF, can.manageAnnouncements);
+  const id = text(form, "id");
+  if (!id) backTo(HREF, { error: "Missing announcement." });
+  const pin = readPin(form);
+  if ("error" in pin) backTo(HREF, { error: pin.error });
+
+  const { data, error } = await db
+    .from("announcements")
+    .update({ pinned_until: pin.until, pin_roles: pin.roles })
+    .eq("id", id)
+    .eq("organization_id", profile.organizationId)
+    .select("id")
+    .maybeSingle();
+  if (error || !data) backTo(HREF, { error: "Could not pin it. You can pin announcements for the branches you look after." });
+
+  await audit(db, profile, "announcement.pin", "announcement", data.id, { pinned_until: pin.until, pin_roles: pin.roles });
+  revalidatePath(HREF);
+  revalidatePath("/app");
+  backTo(HREF, { notice: "Pinned to Home" });
+}
+
+export async function unpinAnnouncement(form: FormData) {
+  const { profile, db } = await actionContext(HREF, can.manageAnnouncements);
+  const id = text(form, "id");
+  if (!id) backTo(HREF, { error: "Missing announcement." });
+
+  const { data, error } = await db
+    .from("announcements")
+    .update({ pinned_until: null, pin_roles: null })
+    .eq("id", id)
+    .eq("organization_id", profile.organizationId)
+    .select("id")
+    .maybeSingle();
+  if (error || !data) backTo(HREF, { error: "Could not unpin it. Reload the page and try again." });
+
+  await audit(db, profile, "announcement.unpin", "announcement", data.id);
+  revalidatePath(HREF);
+  revalidatePath("/app");
+  backTo(HREF, { notice: "Unpinned. It no longer shows at the top of Home" });
 }
