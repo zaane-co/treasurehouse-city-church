@@ -14,7 +14,8 @@ Job kinds today:
 | Kind | What it does | When |
 |---|---|---|
 | `test.ping` | Proves the runner works | Daily at 00:00 Lagos (`heartbeat` schedule) |
-| `housekeeping` | Removes old identity-check codes, finished jobs and dead push devices | Daily at 03:00 Lagos |
+| `housekeeping` | Removes old identity-check codes, finished jobs and dead push devices; adds each day's usage events up into `analytics_daily`; removes read notifications after 90 days, all after 180, and broadcast push results after 30 | Daily at 03:00 Lagos |
+| `analytics.archive` | Moves usage events over 60 days old to the private R2 bucket (`analytics/YYYY/MM/<day>-<first id>.ndjson.gz`), then removes them from the database. Skips until `scripts/jobs.mjs r2` has given the worker the R2 settings | Daily at 03:30 Lagos |
 | `broadcast.send` | Sends one broadcast: inbox copies, then Web Push to each device | When a broadcast is saved, for its send time |
 | `devotional.remind` | Pushes today's devotional to up to 100 devices | Queued every half hour by the `devotional-reminders` database task, for people whose reminder time has come |
 
@@ -41,6 +42,7 @@ npm run db:migrate                                   # tables, rules and the pg_
 node --env-file=.env scripts/jobs.mjs setup          # deploy the worker and connect it (run again to rotate its secret)
 node --env-file=.env scripts/jobs.mjs deploy         # deploy worker code changes, keeping the secret
 node --env-file=.env scripts/jobs.mjs vapid          # make the Web Push keys, once (--rotate replaces them)
+node --env-file=.env scripts/jobs.mjs r2             # give the worker the private R2 bucket (needs R2_PRIVATE_BUCKET_NAME)
 node --env-file=.env scripts/jobs.mjs ping           # queue a test job now
 node --env-file=.env scripts/jobs.mjs status         # the last 15 jobs, in Lagos time
 ```

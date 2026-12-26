@@ -7,6 +7,8 @@
 //   node --env-file=.env scripts/jobs.mjs deploy   deploy the worker again, keeping its secret
 //   node --env-file=.env scripts/jobs.mjs vapid [--subject https://...] [--rotate]
 //                                                  make the Web Push (VAPID) keys, once (0.17)
+//   node --env-file=.env scripts/jobs.mjs r2       give the worker the private R2 bucket, for moving
+//                                                  old usage events out of the database
 //   node --env-file=.env scripts/jobs.mjs ping     queue a test job now and wake the worker
 //   node --env-file=.env scripts/jobs.mjs status   the last 15 jobs
 //
@@ -121,6 +123,18 @@ async function vapid() {
   console.log(`public key (safe to share): ${publicKey}`);
 }
 
+// Copies the R2 settings from the environment into the worker's secrets. Prints names only.
+const r2Names = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_PRIVATE_BUCKET_NAME"];
+async function r2() {
+  const missing = r2Names.filter((n) => !process.env[n]);
+  if (missing.length) {
+    console.error(`not set in .env: ${missing.join(", ")}. Nothing changed; old events stay in the database.`);
+    process.exit(1);
+  }
+  await setSecrets(r2Names.map((name) => ({ name, value: process.env[name] })));
+  console.log(`gave the worker ${r2Names.join(", ")}. Old usage events move to R2 at 03:30 Lagos time.`);
+}
+
 async function ping() {
   await sql(`insert into public.jobs (kind, payload) values ('test.ping', '{"from":"scripts/jobs.mjs ping"}'); select private.jobs_tick();`);
   console.log("queued a test job and woke the worker. Check in a few seconds: node --env-file=.env scripts/jobs.mjs status");
@@ -147,10 +161,11 @@ try {
   if (command === "setup") await setup();
   else if (command === "deploy") await deploy();
   else if (command === "vapid") await vapid();
+  else if (command === "r2") await r2();
   else if (command === "ping") await ping();
   else if (command === "status") await status();
   else {
-    console.error("usage: node --env-file=.env scripts/jobs.mjs setup | deploy | vapid | ping | status");
+    console.error("usage: node --env-file=.env scripts/jobs.mjs setup | deploy | vapid | r2 | ping | status");
     process.exit(1);
   }
 } catch (e) {

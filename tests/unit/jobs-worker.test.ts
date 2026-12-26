@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { PermanentError, runDueJobs, sameSecret, type Db, type Job } from "../../supabase/functions/jobs-worker/worker";
+import {
+  ARCHIVE_FILES_PER_RUN,
+  PermanentError,
+  archiveBody,
+  handlers,
+  runDueJobs,
+  sameSecret,
+  type Db,
+  type Job,
+} from "../../supabase/functions/jobs-worker/worker";
 
 const job = (id: string, kind = "test.ping"): Job => ({
   id,
@@ -82,5 +91,75 @@ describe("the worker's secret", () => {
     expect(sameSecret(null, "abc123")).toBe(false);
     expect(sameSecret("", "")).toBe(false);
     expect(sameSecret("abc", undefined)).toBe(false);
+  });
+});
+
+describe("moving old usage events to R2", () => {
+  const files = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      day: `2026-09-${String(i + 1).padStart(2, "0")}`,
+      first_id: i * 10 + 1,
+      last_id: i * 10 + 2,
+      key: `analytics/2026/09/2026-09-${String(i + 1).padStart(2, "0")}-${i * 10 + 1}.ndjson.gz`,
+      events: [{ id: i * 10 + 1, event: "app.opened" }, { id: i * 10 + 2, event: "devotional.opened" }],
+    }));
+
+  function archiveDb(queue: ReturnType<typeof files>) {
+    const calls: { fn: string; args?: Record<string, unknown> }[] = [];
+    const db: Db = {
+      rpc: async <T,>(fn: string, args?: Record<string, unknown>) => {
+        calls.push({ fn, args });
+        if (fn === "analytics_archive_next") return { data: (queue[0] ?? null) as T, error: null };
+        if (fn === "analytics_archive_done") {
+          queue.shift();
+          return { data: 2 as T, error: null };
+        }
+        return { data: null, error: null };
+      },
+    };
+    return { db, calls };
+  }
+  const run = (db: Db, archive?: (key: string, body: Uint8Array<ArrayBuffer>) => Promise<void>) =>
+    handlers["analytics.archive"](job("a", "analytics.archive"), { db, archive, fetch });
+
+  it("does nothing until the private bucket is set up", async () => {
+    const { db, calls } = archiveDb(files(2));
+    expect(await run(db)).toEqual({ skipped: "no private bucket" });
+    expect(calls).toEqual([]);
+  });
+
+  it("stores each file before its events are removed", async () => {
+    const { db, calls } = archiveDb(files(2));
+    const stored: string[] = [];
+    const result = await run(db, async (key, body) => {
+      stored.push(key);
+      const text = await new Response(new Blob([body]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+      expect(text.trim().split("\n").map((l) => JSON.parse(l).id)).toHaveLength(2);
+    });
+    expect(result).toEqual({ files: 2, events: 4, done: true });
+    expect(stored).toEqual([files(2)[0].key, files(2)[1].key]);
+    const done = calls.filter((c) => c.fn === "analytics_archive_done");
+    expect(done[0].args).toMatchObject({ p_day: "2026-09-01", p_first_id: 1, p_last_id: 2, p_key: files(1)[0].key });
+    expect(done[0].args!.p_bytes).toBeGreaterThan(0);
+  });
+
+  it("removes nothing when storing fails", async () => {
+    const { db, calls } = archiveDb(files(1));
+    await expect(run(db, async () => { throw new Error("R2 put failed: 500"); })).rejects.toThrow("R2 put failed");
+    expect(calls.some((c) => c.fn === "analytics_archive_done")).toBe(false);
+  });
+
+  it("queues itself again when there is more than one run's worth", async () => {
+    const { db, calls } = archiveDb(files(ARCHIVE_FILES_PER_RUN + 3));
+    const result = await run(db, async () => {});
+    expect(result).toEqual({ files: ARCHIVE_FILES_PER_RUN, events: ARCHIVE_FILES_PER_RUN * 2, done: false });
+    const again = calls.find((c) => c.fn === "enqueue_job");
+    expect(again?.args).toMatchObject({ p_kind: "analytics.archive", p_dedupe_key: `analytics.archive:after:${files(ARCHIVE_FILES_PER_RUN)[ARCHIVE_FILES_PER_RUN - 1].key}` });
+  });
+
+  it("writes one event per line", async () => {
+    const body = await archiveBody([{ a: 1 }, { b: "two" }]);
+    const text = await new Response(new Blob([body]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+    expect(text).toBe('{"a":1}\n{"b":"two"}\n');
   });
 });

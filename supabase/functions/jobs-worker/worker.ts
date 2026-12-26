@@ -14,7 +14,9 @@ export type Job = {
 type RpcResult<T> = { data: T | null; error: { message: string } | null };
 export type Db = { rpc: <T = unknown>(fn: string, args?: Record<string, unknown>) => PromiseLike<RpcResult<T>> };
 export type Vapid = { publicKey: string; privateKey: string; subject: string };
-export type Context = { db: Db; vapid?: Vapid; fetch: typeof fetch };
+/** Stores one file in the private R2 bucket. Absent until the worker has the R2 secrets. */
+export type Archive = (key: string, body: Uint8Array<ArrayBuffer>) => Promise<void>;
+export type Context = { db: Db; vapid?: Vapid; fetch: typeof fetch; archive?: Archive };
 
 /** Thrown by a handler when trying again can't help (bad payload): the job fails at once. */
 export class PermanentError extends Error {}
@@ -154,6 +156,19 @@ async function eachLimited<T>(items: T[], limit: number, fn: (item: T) => Promis
 
 type Prepared = { skip?: string; title: string; body: string; url: string; tag: string; pushes: Device[] };
 
+// Old usage events ------------------------------------------------------------------------------
+type ArchiveFile = { day: string; first_id: number; last_id: number; key: string; events: unknown[] };
+
+/** One event per line, gzipped. */
+export async function archiveBody(events: unknown[]) {
+  const lines = events.map((e) => JSON.stringify(e)).join("\n") + "\n";
+  const stream = new Blob([lines]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** Files written per run; the job queues itself again for any left over. */
+export const ARCHIVE_FILES_PER_RUN = 10;
+
 // Handlers --------------------------------------------------------------------------------------
 /**
  * One handler per job kind. Each must be safe to run twice for the same job: a worker can stop
@@ -167,6 +182,42 @@ export const handlers: Record<string, Handler> = {
     const { data, error } = await db.rpc("run_housekeeping");
     if (error) throw new Error(error.message);
     return data;
+  },
+
+  // Usage events over 60 days old go to the private R2 bucket, one file per day (or per 5,000
+  // events), and are removed from the database only once stored. The database picks each file and
+  // its name, so a run that stops halfway writes the same file again next time.
+  "analytics.archive": async (_job, ctx) => {
+    if (!ctx.archive) return { skipped: "no private bucket" };
+    let files = 0;
+    let events = 0;
+    let last = "";
+    while (files < ARCHIVE_FILES_PER_RUN) {
+      const { data: file, error } = await ctx.db.rpc<ArchiveFile | null>("analytics_archive_next", { p_limit: 5000 });
+      if (error) throw new Error(error.message);
+      if (!file) return { files, events, done: true };
+      const body = await archiveBody(file.events);
+      await ctx.archive(file.key, body);
+      const { data: removed, error: doneError } = await ctx.db.rpc<number>("analytics_archive_done", {
+        p_day: file.day,
+        p_first_id: file.first_id,
+        p_last_id: file.last_id,
+        p_key: file.key,
+        p_bytes: body.length,
+      });
+      if (doneError) throw new Error(doneError.message);
+      files++;
+      events += removed ?? 0;
+      last = file.key;
+    }
+    const { error } = await ctx.db.rpc("enqueue_job", {
+      p_kind: "analytics.archive",
+      p_payload: {},
+      p_run_at: new Date(Date.now() + 60_000).toISOString(),
+      p_dedupe_key: `analytics.archive:after:${last}`,
+    });
+    if (error) throw new Error(error.message);
+    return { files, events, done: false };
   },
 
   // A broadcast (0.17): inbox copies are written by prepare_broadcast; here each device is pushed.
@@ -242,6 +293,7 @@ export async function runDueJobs(
     registry = handlers,
     now = () => Date.now(),
     vapid,
+    archive,
     fetch: fetchFn = fetch,
   }: {
     budgetMs?: number;
@@ -250,10 +302,11 @@ export async function runDueJobs(
     registry?: Record<string, Handler>;
     now?: () => number;
     vapid?: Vapid;
+    archive?: Archive;
     fetch?: typeof fetch;
   } = {},
 ) {
-  const ctx: Context = { db, vapid, fetch: fetchFn };
+  const ctx: Context = { db, vapid, archive, fetch: fetchFn };
   const started = now();
   const summary = { done: 0, retried: 0, failed: 0 };
   while (now() - started < budgetMs) {
