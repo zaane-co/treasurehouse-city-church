@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lagosLocalToIso } from "@/lib/lagos-time";
+import { isoToLagosLocal, lagosLocalToIso } from "@/lib/lagos-time";
 
 describe("lagosLocalToIso", () => {
   it("reads the time as Lagos time, one hour ahead of UTC", () => {
@@ -24,5 +24,21 @@ describe("lagosLocalToIso", () => {
     expect(lagosLocalToIso("next sunday")).toBeUndefined();
     expect(lagosLocalToIso("2026-12-27")).toBeUndefined();
     expect(lagosLocalToIso("2026-13-45T25:99")).toBeUndefined();
+  });
+});
+
+describe("isoToLagosLocal", () => {
+  it("shows a UTC time as Lagos wall-clock time", () => {
+    expect(isoToLagosLocal("2026-12-27T08:30:00.000Z")).toBe("2026-12-27T09:30");
+  });
+  it("crosses midnight", () => {
+    expect(isoToLagosLocal("2026-12-31T23:15:00Z")).toBe("2027-01-01T00:15");
+  });
+  it("round-trips with lagosLocalToIso", () => {
+    expect(isoToLagosLocal(lagosLocalToIso("2026-06-01T18:00"))).toBe("2026-06-01T18:00");
+  });
+  it("is empty for nothing or nonsense", () => {
+    expect(isoToLagosLocal(null)).toBe("");
+    expect(isoToLagosLocal("not a date")).toBe("");
   });
 });

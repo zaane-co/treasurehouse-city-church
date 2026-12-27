@@ -6,8 +6,8 @@ import { can } from "@/lib/permissions";
 import { firstParam, formatShortDate } from "@/lib/format";
 import { currencies, currencyLabels, formatMoney, formatTotals, totalsByCurrency } from "@/lib/currency";
 import { preferredCurrency } from "@/lib/org";
-import { createFund, recordGiving } from "./actions";
-import { Badge, Card, EmptyState, Field, Flash, PageHeader, SelectField, StatCard, SubmitButton } from "@/components/admin/ui";
+import { createFund, deleteFund, recordGiving, setFundActive, updateFund } from "./actions";
+import { Badge, Card, ConfirmButton, EmptyState, Field, Flash, PageHeader, SelectField, StatCard, SubmitButton } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "Giving" };
 
@@ -54,7 +54,7 @@ export default async function GivingPage({
       .eq("organization_id", org)
       .order("received_at", { ascending: false })
       .limit(100),
-    db.from("funds").select("id, name").eq("organization_id", org).eq("is_active", true).order("name"),
+    db.from("funds").select("id, name, code, is_active, giving_records(count)").eq("organization_id", org).order("name"),
     canRecord
       ? db
           .from("members")
@@ -195,7 +195,7 @@ export default async function GivingPage({
                   name="fund_id"
                   placeholder="General"
                   hint="optional"
-                  options={(funds ?? []).map((f) => ({ value: f.id, label: f.name }))}
+                  options={(funds ?? []).filter((f) => f.is_active).map((f) => ({ value: f.id, label: f.name }))}
                 />
                 <Field label="Date" name="received_at" type="date" hint="empty means today" />
                 <Field label="Payment reference" name="reference" />
@@ -209,12 +209,46 @@ export default async function GivingPage({
 
             <Card title="Funds" description="Set money aside for a purpose, such as a building project.">
               {(funds ?? []).length > 0 && (
-                <ul className="mb-4 flex flex-wrap gap-2">
-                  {(funds ?? []).map((f) => (
-                    <li key={f.id} className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground">
-                      {f.name}
-                    </li>
-                  ))}
+                <ul className="mb-4 divide-y divide-border rounded-lg border border-border">
+                  {(funds ?? []).map((f) => {
+                    const gifts = (f.giving_records as { count: number }[] | null)?.[0]?.count ?? 0;
+                    return (
+                      <li key={f.id} className="px-3 py-2 text-sm">
+                        <details>
+                          <summary className="flex cursor-pointer list-none items-center gap-2">
+                            <span className={`flex-1 truncate font-medium ${f.is_active ? "text-foreground" : "text-muted line-through"}`}>{f.name}</span>
+                            {!f.is_active && <Badge tone="neutral">Retired</Badge>}
+                            <span className="text-xs text-muted">Edit</span>
+                          </summary>
+                          <div className="mt-3 space-y-3 pb-1">
+                            <form action={updateFund} className="space-y-3">
+                              <input type="hidden" name="id" value={f.id} />
+                              <Field label="Name" name="name" required defaultValue={f.name} />
+                              <Field label="Code" name="code" hint="optional" defaultValue={f.code ?? undefined} />
+                              <SubmitButton variant="secondary" size="sm">Save fund</SubmitButton>
+                            </form>
+                            <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+                              <form action={setFundActive}>
+                                <input type="hidden" name="id" value={f.id} />
+                                <input type="hidden" name="active" value={f.is_active ? "false" : "true"} />
+                                <SubmitButton variant="ghost" size="sm">{f.is_active ? "Retire" : "Use again"}</SubmitButton>
+                              </form>
+                              {gifts === 0 ? (
+                                <form action={deleteFund}>
+                                  <input type="hidden" name="id" value={f.id} />
+                                  <ConfirmButton size="sm" question={`Delete the fund “${f.name}”?`}>Delete</ConfirmButton>
+                                </form>
+                              ) : (
+                                <p className="self-center text-xs text-muted">
+                                  {gifts.toLocaleString("en-GB")} gift{gifts === 1 ? "" : "s"} recorded, so it can be retired but not deleted.
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </details>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
               <form action={createFund} className="space-y-4">

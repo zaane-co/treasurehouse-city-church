@@ -1462,6 +1462,440 @@ export type Database = {
           },
         ]
       }
+      forum_campaigns: {
+        Row: {
+          archived_at: string | null
+          banner_upload_id: string | null
+          created_at: string
+          created_by_profile_id: string | null
+          description: string | null
+          ends_on: string
+          id: string
+          organization_id: string
+          posting_mode: string
+          starts_on: string
+          tag_id: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          banner_upload_id?: string | null
+          created_at?: string
+          created_by_profile_id?: string | null
+          description?: string | null
+          ends_on: string
+          id?: string
+          organization_id: string
+          posting_mode?: string
+          starts_on: string
+          tag_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          banner_upload_id?: string | null
+          created_at?: string
+          created_by_profile_id?: string | null
+          description?: string | null
+          ends_on?: string
+          id?: string
+          organization_id?: string
+          posting_mode?: string
+          starts_on?: string
+          tag_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forum_campaigns_banner_upload_id_fkey"
+            columns: ["banner_upload_id"]
+            isOneToOne: false
+            referencedRelation: "uploads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_campaigns_created_by_profile_id_fkey"
+            columns: ["created_by_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_campaigns_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_campaigns_tag_id_fkey"
+            columns: ["tag_id"]
+            isOneToOne: true
+            referencedRelation: "forum_tags"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forum_comments: {
+        Row: {
+          author_profile_id: string
+          body: string
+          created_at: string
+          edited_at: string | null
+          id: string
+          parent_id: string | null
+          post_id: string
+          removed_reason: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_profile_id: string
+          body: string
+          created_at?: string
+          edited_at?: string | null
+          id?: string
+          parent_id?: string | null
+          post_id: string
+          removed_reason?: string | null
+          status?: string
+        }
+        Update: {
+          author_profile_id?: string
+          body?: string
+          created_at?: string
+          edited_at?: string | null
+          id?: string
+          parent_id?: string | null
+          post_id?: string
+          removed_reason?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forum_comments_author_profile_id_fkey"
+            columns: ["author_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_comments_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "forum_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_comments_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "forum_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forum_mutes: {
+        Row: {
+          created_at: string
+          muted_by_profile_id: string | null
+          muted_until: string | null
+          organization_id: string
+          profile_id: string
+          reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          muted_by_profile_id?: string | null
+          muted_until?: string | null
+          organization_id: string
+          profile_id: string
+          reason?: string | null
+        }
+        Update: {
+          created_at?: string
+          muted_by_profile_id?: string | null
+          muted_until?: string | null
+          organization_id?: string
+          profile_id?: string
+          reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forum_mutes_muted_by_profile_id_fkey"
+            columns: ["muted_by_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_mutes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_mutes_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forum_posts: {
+        Row: {
+          amen_count: number
+          author_profile_id: string
+          body: string
+          branch_id: string | null
+          comment_count: number
+          created_at: string
+          edited_at: string | null
+          id: string
+          image_ids: string[]
+          like_count: number
+          link_url: string | null
+          locked_at: string | null
+          organization_id: string
+          pinned_at: string | null
+          removed_reason: string | null
+          status: string
+          tag_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amen_count?: number
+          author_profile_id: string
+          body: string
+          branch_id?: string | null
+          comment_count?: number
+          created_at?: string
+          edited_at?: string | null
+          id?: string
+          image_ids?: string[]
+          like_count?: number
+          link_url?: string | null
+          locked_at?: string | null
+          organization_id: string
+          pinned_at?: string | null
+          removed_reason?: string | null
+          status?: string
+          tag_id: string
+        }
+        Update: {
+          amen_count?: number
+          author_profile_id?: string
+          body?: string
+          branch_id?: string | null
+          comment_count?: number
+          created_at?: string
+          edited_at?: string | null
+          id?: string
+          image_ids?: string[]
+          like_count?: number
+          link_url?: string | null
+          locked_at?: string | null
+          organization_id?: string
+          pinned_at?: string | null
+          removed_reason?: string | null
+          status?: string
+          tag_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forum_posts_author_profile_id_fkey"
+            columns: ["author_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_posts_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_posts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_posts_tag_id_fkey"
+            columns: ["tag_id"]
+            isOneToOne: false
+            referencedRelation: "forum_tags"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forum_reactions: {
+        Row: {
+          created_at: string
+          kind: string
+          post_id: string
+          profile_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          kind: string
+          post_id: string
+          profile_id: string
+        }
+        Update: {
+          created_at?: string
+          kind?: string
+          post_id?: string
+          profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forum_reactions_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "forum_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_reactions_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forum_reports: {
+        Row: {
+          comment_id: string | null
+          created_at: string
+          id: string
+          note: string | null
+          post_id: string
+          reason: string
+          reporter_profile_id: string
+          resolved_at: string | null
+          resolved_by_profile_id: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          comment_id?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          post_id: string
+          reason: string
+          reporter_profile_id: string
+          resolved_at?: string | null
+          resolved_by_profile_id?: string | null
+          status?: string
+        }
+        Update: {
+          comment_id?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          post_id?: string
+          reason?: string
+          reporter_profile_id?: string
+          resolved_at?: string | null
+          resolved_by_profile_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forum_reports_comment_id_fkey"
+            columns: ["comment_id"]
+            isOneToOne: false
+            referencedRelation: "forum_comments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_reports_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "forum_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_reports_reporter_profile_id_fkey"
+            columns: ["reporter_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "forum_reports_resolved_by_profile_id_fkey"
+            columns: ["resolved_by_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      forum_tags: {
+        Row: {
+          active: boolean
+          created_at: string
+          description: string | null
+          id: string
+          is_campaign: boolean
+          name: string
+          organization_id: string
+          position: number
+          premoderated: boolean
+          purpose: string | null
+          youth: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_campaign?: boolean
+          name: string
+          organization_id: string
+          position?: number
+          premoderated?: boolean
+          purpose?: string | null
+          youth?: boolean
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_campaign?: boolean
+          name?: string
+          organization_id?: string
+          position?: number
+          premoderated?: boolean
+          purpose?: string | null
+          youth?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forum_tags_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       funds: {
         Row: {
           branch_id: string | null
@@ -2535,6 +2969,94 @@ export type Database = {
           },
         ]
       }
+      prayer_requests: {
+        Row: {
+          answered_note: string | null
+          body: string
+          branch_id: string | null
+          created_at: string
+          escalated_at: string | null
+          escalated_by_profile_id: string | null
+          escalation_note: string | null
+          id: string
+          member_id: string | null
+          organization_id: string
+          profile_id: string
+          share_with_leader: boolean
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          answered_note?: string | null
+          body: string
+          branch_id?: string | null
+          created_at?: string
+          escalated_at?: string | null
+          escalated_by_profile_id?: string | null
+          escalation_note?: string | null
+          id?: string
+          member_id?: string | null
+          organization_id: string
+          profile_id: string
+          share_with_leader?: boolean
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          answered_note?: string | null
+          body?: string
+          branch_id?: string | null
+          created_at?: string
+          escalated_at?: string | null
+          escalated_by_profile_id?: string | null
+          escalation_note?: string | null
+          id?: string
+          member_id?: string | null
+          organization_id?: string
+          profile_id?: string
+          share_with_leader?: boolean
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prayer_requests_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prayer_requests_escalated_by_profile_id_fkey"
+            columns: ["escalated_by_profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prayer_requests_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prayer_requests_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prayer_requests_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -3176,6 +3698,15 @@ export type Database = {
     }
     Functions: {
       add_devotional_to_library: { Args: { p_id: string }; Returns: string }
+      add_forum_comment: {
+        Args: {
+          p_body: string
+          p_id: string
+          p_parent_id?: string
+          p_post_id: string
+        }
+        Returns: Json
+      }
       analytics_archive_done: {
         Args: {
           p_bytes: number
@@ -3252,6 +3783,35 @@ export type Database = {
         Args: { p_organization_id: string }
         Returns: boolean
       }
+      create_forum_post: {
+        Args: {
+          p_body: string
+          p_id: string
+          p_image_ids?: string[]
+          p_link_url?: string
+          p_tag_id: string
+        }
+        Returns: Json
+      }
+      current_campaigns: { Args: { p_organization_id?: string }; Returns: Json }
+      delete_campaign: { Args: { p_id: string }; Returns: boolean }
+      delete_forum_comment: { Args: { p_id: string }; Returns: boolean }
+      delete_forum_post: { Args: { p_id: string }; Returns: boolean }
+      delete_my_prayer_request: { Args: { p_id: string }; Returns: boolean }
+      edit_forum_comment: {
+        Args: { p_body: string; p_id: string }
+        Returns: Json
+      }
+      edit_forum_post: {
+        Args: {
+          p_body: string
+          p_id: string
+          p_image_ids?: string[]
+          p_link_url?: string
+          p_tag_id?: string
+        }
+        Returns: Json
+      }
       enqueue_job: {
         Args: {
           p_dedupe_key?: string
@@ -3262,6 +3822,10 @@ export type Database = {
           p_run_at?: string
         }
         Returns: string
+      }
+      escalate_prayer_request: {
+        Args: { p_id: string; p_note?: string }
+        Returns: boolean
       }
       finish_devotional: {
         Args: { p_at?: string; p_devotional_id: string }
@@ -3278,6 +3842,18 @@ export type Database = {
         Returns: string
       }
       finish_upload: { Args: { p_upload_id: string }; Returns: boolean }
+      forum_feed: {
+        Args: {
+          p_before?: string
+          p_before_id?: string
+          p_limit?: number
+          p_organization_id?: string
+          p_tag_id?: string
+        }
+        Returns: Json
+      }
+      forum_post: { Args: { p_post_id: string }; Returns: Json }
+      forum_queue: { Args: { p_organization_id?: string }; Returns: Json }
       home_pinned: {
         Args: { p_limit?: number }
         Returns: {
@@ -3320,7 +3896,38 @@ export type Database = {
         }
         Returns: string
       }
+      moderate_forum_comment: {
+        Args: { p_action: string; p_comment_id: string; p_reason?: string }
+        Returns: string
+      }
+      moderate_forum_post: {
+        Args: { p_action: string; p_post_id: string; p_reason?: string }
+        Returns: string
+      }
+      mute_forum_member: {
+        Args: { p_profile_id: string; p_reason?: string; p_until?: string }
+        Returns: boolean
+      }
       my_reading_streak: { Args: Record<PropertyKey, never>; Returns: Json }
+      past_campaigns: {
+        Args: {
+          p_before?: string
+          p_before_id?: string
+          p_limit?: number
+          p_organization_id?: string
+          p_query?: string
+        }
+        Returns: Json
+      }
+      pastoral_prayer_requests: {
+        Args: {
+          p_before?: string
+          p_limit?: number
+          p_organization_id?: string
+          p_status?: string
+        }
+        Returns: Json
+      }
       prepare_broadcast: { Args: { p_broadcast_id: string }; Returns: Json }
       prepare_devotional_pushes: { Args: { p_job_id: string }; Returns: Json }
       public_intake_form: { Args: { p_slug: string }; Returns: Json }
@@ -3346,12 +3953,38 @@ export type Database = {
         Returns: undefined
       }
       remove_upload: { Args: { p_upload_id: string }; Returns: Json }
+      report_forum_content: {
+        Args: {
+          p_comment_id?: string
+          p_note?: string
+          p_post_id: string
+          p_reason: string
+        }
+        Returns: string
+      }
+      resolve_forum_report: {
+        Args: { p_outcome?: string; p_report_id: string }
+        Returns: boolean
+      }
       revoke_device: {
         Args: { p_device_id: string; p_organization_id?: string }
         Returns: boolean
       }
       revoke_sessions: { Args: { p_profile_id: string }; Returns: number }
       run_housekeeping: { Args: Record<PropertyKey, never>; Returns: Json }
+      save_campaign: {
+        Args: {
+          p_banner_upload_id?: string
+          p_description?: string
+          p_ends_on: string
+          p_id: string
+          p_organization_id?: string
+          p_posting_mode?: string
+          p_starts_on: string
+          p_title: string
+        }
+        Returns: string
+      }
       save_push_subscription: {
         Args: {
           p_auth: string
@@ -3381,6 +4014,10 @@ export type Database = {
         Args: { p_time: string }
         Returns: undefined
       }
+      set_forum_reaction: {
+        Args: { p_kind: string; p_on?: boolean; p_post_id: string }
+        Returns: Json
+      }
       set_notification_preference: {
         Args: { p_category: string; p_enabled: boolean }
         Returns: undefined
@@ -3403,6 +4040,10 @@ export type Database = {
         Args: { p_entry: Json; p_slug: string }
         Returns: boolean
       }
+      submit_prayer_request: {
+        Args: { p_body: string; p_id: string; p_share_with_leader?: boolean }
+        Returns: string
+      }
       sync_study_items: {
         Args: { p_items?: Json; p_since?: number }
         Returns: Json
@@ -3415,6 +4056,7 @@ export type Database = {
         Args: { p_events: Json; p_source?: string }
         Returns: number
       }
+      unmute_forum_member: { Args: { p_profile_id: string }; Returns: boolean }
       update_my_member_details: {
         Args: {
           p_address_line_1: string
@@ -3427,6 +4069,15 @@ export type Database = {
           p_phone: string
           p_preferred_name: string
           p_region: string
+        }
+        Returns: boolean
+      }
+      update_my_prayer_request: {
+        Args: {
+          p_answered_note?: string
+          p_id: string
+          p_share_with_leader?: boolean
+          p_status?: string
         }
         Returns: boolean
       }

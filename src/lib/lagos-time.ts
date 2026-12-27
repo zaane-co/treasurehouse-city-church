@@ -17,3 +17,14 @@ export function lagosLocalToIso(value: string | null | undefined): string | null
   const date = new Date(`${match[1]}${match[2] ?? ":00"}${LAGOS_OFFSET}`);
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
+
+/**
+ * The other way: a stored UTC time as a datetime-local value in Lagos time,
+ * for an edit form's default. Empty for no time or one that is not valid.
+ */
+export function isoToLagosLocal(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return "";
+  return new Date(t + 60 * 60 * 1000).toISOString().slice(0, 16);
+}

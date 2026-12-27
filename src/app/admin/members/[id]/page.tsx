@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
-import { Cake, CalendarCheck, Lock, Mail, MailCheck, MailX, MapPin, Phone, Plus, UserRound, UsersRound } from "lucide-react";
+import { Cake, CalendarCheck, Lock, Mail, MailCheck, MailX, MapPin, Pencil, Phone, Plus, UserRound, UsersRound } from "lucide-react";
 import { requireAccess } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { can } from "@/lib/permissions";
@@ -10,7 +10,7 @@ import { firstParam, formatShortDate } from "@/lib/format";
 import { addToGroup, savePastoralNotes, updateMemberStatus } from "../actions";
 import { StatusPill } from "../status";
 import { Milestones } from "./Milestones";
-import { Card, EmptyState, Flash, PageHeader, SelectField, SubmitButton, TextAreaField } from "@/components/admin/ui";
+import { Card, EmptyState, Flash, PageHeader, SelectField, SubmitButton, TextAreaField, buttonClass } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "Member" };
 
@@ -82,7 +82,18 @@ export default async function MemberPage({
 
   return (
     <>
-      <PageHeader back={{ href: "/admin/members", label: "Members" }} title={fullName} />
+      <PageHeader
+        back={{ href: "/admin/members", label: "Members" }}
+        title={fullName}
+        action={
+          canManage ? (
+            <Link href={`/admin/members/${id}/edit`} className={buttonClass("secondary")}>
+              <Pencil className="h-4 w-4" aria-hidden />
+              Edit details
+            </Link>
+          ) : undefined
+        }
+      />
       <Flash error={firstParam(sp.error)} notice={firstParam(sp.notice)} />
 
       <section className="mb-6 overflow-hidden rounded-xl border border-border bg-card">

@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Check, Search, UserPlus, Users, UserRoundCheck, X } from "lucide-react";
+import { Check, Save, Search, Trash2, UserPlus, Users, UserRoundCheck, X } from "lucide-react";
 import { requireAccess } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { searchTerm } from "@/lib/actions";
 import { can } from "@/lib/permissions";
 import { firstParam, formatShortDate } from "@/lib/format";
-import { checkIn, guestCheckIn, undoCheckIn } from "../actions";
-import { Badge, Card, EmptyState, Field, Flash, PageHeader, SubmitButton, buttonClass } from "@/components/admin/ui";
+import { checkIn, deleteSession, guestCheckIn, undoCheckIn, updateSession } from "../actions";
+import { Badge, Card, ConfirmButton, EmptyState, Field, Flash, PageHeader, SelectField, SubmitButton, buttonClass } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "Check-in" };
 
@@ -211,16 +211,63 @@ export default async function ServiceCheckInPage({
         </div>
 
         {canEdit && (
-          <Card title="Add a guest" description="For someone not in the directory. Only their name is kept.">
-            <form action={guestCheckIn} className="space-y-4">
-              <input type="hidden" name="session_id" value={id} />
-              <Field label="Guest name" name="guest_name" required />
-              <SubmitButton>
-                <UserPlus className="h-4 w-4" aria-hidden />
-                Add guest
-              </SubmitButton>
-            </form>
-          </Card>
+          <div className="space-y-6">
+            <Card title="Add a guest" description="For someone not in the directory. Only their name is kept.">
+              <form action={guestCheckIn} className="space-y-4">
+                <input type="hidden" name="session_id" value={id} />
+                <Field label="Guest name" name="guest_name" required />
+                <SubmitButton>
+                  <UserPlus className="h-4 w-4" aria-hidden />
+                  Add guest
+                </SubmitButton>
+              </form>
+            </Card>
+
+            <Card title="Service details">
+              <form action={updateSession} className="space-y-4">
+                <input type="hidden" name="id" value={id} />
+                <Field label="Name" name="title" required defaultValue={session.title} />
+                <SelectField
+                  label="Type"
+                  name="category"
+                  defaultValue={session.category}
+                  options={[
+                    { value: "service", label: "Sunday service" },
+                    { value: "midweek", label: "Midweek service" },
+                    { value: "special", label: "Special programme" },
+                  ]}
+                />
+                <Field label="Date" name="session_date" type="date" required defaultValue={session.session_date} />
+                <SubmitButton variant="secondary">
+                  <Save className="h-4 w-4" aria-hidden />
+                  Save changes
+                </SubmitButton>
+              </form>
+            </Card>
+
+            <Card
+              title="Delete this service"
+              description={
+                list.length > 0
+                  ? `Its ${list.length.toLocaleString("en-GB")} check-in${list.length === 1 ? "" : "s"} are deleted with it.`
+                  : "No one is checked in yet."
+              }
+            >
+              <form action={deleteSession}>
+                <input type="hidden" name="id" value={id} />
+                <ConfirmButton
+                  question={
+                    list.length > 0
+                      ? `Delete “${session.title}” and its ${list.length} check-in${list.length === 1 ? "" : "s"}? This cannot be undone.`
+                      : `Delete “${session.title}”? This cannot be undone.`
+                  }
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden />
+                  Delete service
+                </ConfirmButton>
+              </form>
+            </Card>
+          </div>
         )}
       </div>
     </>

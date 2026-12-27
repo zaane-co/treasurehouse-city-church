@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, CheckCircle2, Inbox } from "lucide-react";
 import { buttonClass, type ButtonVariant } from "@/components/admin/buttons";
 
 export { SubmitButton } from "@/components/admin/SubmitButton";
+export { ConfirmButton } from "@/components/admin/ConfirmButton";
 export { buttonClass, type ButtonVariant } from "@/components/admin/buttons";
 
 type IconType = ComponentType<{ className?: string }>;

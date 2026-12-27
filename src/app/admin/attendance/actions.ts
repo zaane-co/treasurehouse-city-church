@@ -6,12 +6,17 @@ import { actionContext, audit, backTo, text } from "@/lib/actions";
 import { can } from "@/lib/permissions";
 
 const HREF = "/admin/attendance";
+const CATEGORIES = ["service", "midweek", "special"];
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function createSession(form: FormData) {
   const { profile, db } = await actionContext(HREF, can.manageServices);
   const title = text(form, "title");
   const sessionDate = text(form, "session_date");
   if (!title || !sessionDate) backTo(HREF, { error: "Name and date are required." });
+  if (!DATE.test(sessionDate)) backTo(HREF, { error: "Enter a valid date." });
+  const category = text(form, "category") ?? "service";
+  if (!CATEGORIES.includes(category)) backTo(HREF, { error: "Choose a service type." });
 
   const { data, error } = await db
     .from("attendance_sessions")
@@ -20,7 +25,7 @@ export async function createSession(form: FormData) {
       branch_id: profile.branchId,
       title,
       session_date: sessionDate,
-      category: text(form, "category") ?? "service",
+      category,
     })
     .select("id")
     .single();
@@ -99,4 +104,61 @@ export async function undoCheckIn(form: FormData) {
   await db.from("attendance_records").delete().eq("id", recordId).eq("attendance_session_id", sessionId);
   revalidatePath(`${HREF}/${sessionId}`);
   redirect(`${HREF}/${sessionId}`);
+}
+
+export async function updateSession(form: FormData) {
+  const { profile, db } = await actionContext(HREF, can.manageServices);
+  const id = text(form, "id");
+  if (!id) backTo(HREF, { error: "Missing service." });
+  const back = `${HREF}/${id}`;
+  const title = text(form, "title");
+  const sessionDate = text(form, "session_date");
+  const category = text(form, "category") ?? "service";
+  if (!title || !sessionDate) backTo(back, { error: "Name and date are required." });
+  if (title.length > 200) backTo(back, { error: "Keep the name under 200 characters." });
+  if (!DATE.test(sessionDate)) backTo(back, { error: "Enter a valid date." });
+  if (!CATEGORIES.includes(category)) backTo(back, { error: "Choose a service type." });
+
+  const { data, error } = await db
+    .from("attendance_sessions")
+    .update({ title, session_date: sessionDate, category, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("organization_id", profile.organizationId)
+    .select("id")
+    .maybeSingle();
+  if (error || !data) backTo(back, { error: "Could not save the service. Reload the page and try again." });
+
+  await audit(db, profile, "attendance_session.update", "attendance_session", id, { title, session_date: sessionDate, category });
+  revalidatePath(HREF);
+  revalidatePath(back);
+  backTo(back, { notice: "Service saved" });
+}
+
+/** Deletes a service and, with it, every check-in recorded for it. */
+export async function deleteSession(form: FormData) {
+  const { profile, db } = await actionContext(HREF, can.manageServices);
+  const id = text(form, "id");
+  if (!id) backTo(HREF, { error: "Missing service." });
+
+  const { count } = await db
+    .from("attendance_records")
+    .select("id", { count: "exact", head: true })
+    .eq("attendance_session_id", id);
+
+  const { data, error } = await db
+    .from("attendance_sessions")
+    .delete()
+    .eq("id", id)
+    .eq("organization_id", profile.organizationId)
+    .select("id, title, session_date")
+    .maybeSingle();
+  if (error || !data) backTo(`${HREF}/${id}`, { error: "Could not delete the service. Reload the page and try again." });
+
+  await audit(db, profile, "attendance_session.delete", "attendance_session", id, {
+    title: data.title,
+    session_date: data.session_date,
+    check_ins: count ?? 0,
+  });
+  revalidatePath(HREF);
+  backTo(HREF, { notice: "Service deleted" });
 }

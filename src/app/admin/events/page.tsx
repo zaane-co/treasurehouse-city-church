@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { CalendarDays, CalendarPlus, Clock, MapPin, Users } from "lucide-react";
 import { requireAccess } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { can } from "@/lib/permissions";
 import { firstParam } from "@/lib/format";
 import { createEvent } from "./actions";
-import { Badge, Card, EmptyState, Field, Flash, PageHeader, SubmitButton, TextAreaField } from "@/components/admin/ui";
+import { EventFields } from "./EventFields";
+import { Badge, Card, EmptyState, Flash, PageHeader, SubmitButton } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "Events" };
 
@@ -76,18 +78,7 @@ export default async function EventsPage({
         {canManage && (
           <Card title="New event" description="Times are Lagos time.">
             <form action={createEvent} className="space-y-4">
-              <Field label="Title" name="title" required placeholder="Youth Conference" />
-              <Field label="Starts" name="starts_at" type="datetime-local" required />
-              <Field label="Location" name="location" placeholder="Main auditorium" />
-              <Field label="Capacity" name="capacity" type="number" hint="Leave empty for no limit." />
-              <TextAreaField label="Description" name="description" rows={3} />
-              <label className="flex items-start gap-3 rounded-lg border border-border bg-surface/60 p-3 text-sm">
-                <input type="checkbox" name="rsvp_enabled" defaultChecked className="mt-0.5 h-4 w-4 accent-navy" />
-                <span>
-                  <span className="block font-medium text-foreground">Allow RSVPs</span>
-                  <span className="block text-xs text-muted">People can say they are coming.</span>
-                </span>
-              </label>
+              <EventFields />
               <SubmitButton>
                 <CalendarPlus className="h-4 w-4" aria-hidden />
                 Create event
@@ -125,7 +116,9 @@ function EventList({ events, past }: { events: EventRow[]; past?: boolean }) {
 
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="font-semibold text-foreground">{e.title}</p>
+                <Link href={`/admin/events/${e.id}`} className="font-semibold text-foreground hover:text-accent-ink hover:underline">
+                  {e.title}
+                </Link>
                 {full && <Badge tone="warning">Full</Badge>}
               </div>
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">

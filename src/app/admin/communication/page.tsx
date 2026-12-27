@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { CalendarClock, Church, Info, Megaphone, Pin, PinOff, Send, UsersRound } from "lucide-react";
+import Link from "next/link";
+import { CalendarClock, Church, Info, Megaphone, Pencil, Pin, PinOff, Send, UsersRound } from "lucide-react";
 import { requireAccess } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { can } from "@/lib/permissions";
@@ -107,6 +108,15 @@ export default async function CommunicationPage({
                       <div className="flex flex-wrap items-center gap-1.5">
                         {pinned && <Badge tone="accent">Pinned</Badge>}
                         <Badge tone={scheduled ? "warning" : "success"}>{scheduled ? "Scheduled" : "Published"}</Badge>
+                        {canManage && (
+                          <Link
+                            href={`/admin/communication/${a.id}`}
+                            aria-label={`Edit or delete “${a.title}”`}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted hover:bg-surface hover:text-foreground"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
+                          </Link>
+                        )}
                       </div>
                     </div>
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">

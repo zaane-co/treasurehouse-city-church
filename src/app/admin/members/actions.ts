@@ -55,6 +55,73 @@ export async function createMember(form: FormData) {
   redirect(`${HREF}/${data.id}?notice=Member%20added`);
 }
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Edits a member's details. Status, groups, notes and milestones have their own controls. */
+export async function updateMember(form: FormData) {
+  const { profile, db } = await actionContext(HREF, can.manageMembers);
+  const id = text(form, "id");
+  if (!id) backTo(HREF, { error: "Missing member." });
+  const back = `${HREF}/${id}/edit`;
+
+  const firstName = text(form, "first_name");
+  const lastName = text(form, "last_name");
+  if (!firstName || !lastName) backTo(back, { error: "First and last name are required." });
+  if (firstName.length > 100 || lastName.length > 100) backTo(back, { error: "Keep each name under 100 characters." });
+  const email = text(form, "email");
+  if (email && !EMAIL.test(email)) backTo(back, { error: "Enter a valid email address." });
+  const dateOfBirth = text(form, "date_of_birth");
+  const joinDate = text(form, "join_date");
+  if ((dateOfBirth && !DATE.test(dateOfBirth)) || (joinDate && !DATE.test(joinDate))) backTo(back, { error: "Enter valid dates." });
+  if (dateOfBirth && dateOfBirth > lagosToday()) backTo(back, { error: "The date of birth cannot be in the future." });
+
+  const changes: Record<string, string | boolean | null> = {
+    first_name: firstName,
+    last_name: lastName,
+    preferred_name: text(form, "preferred_name"),
+    email: email ? email.toLowerCase() : null,
+    phone: text(form, "phone"),
+    date_of_birth: dateOfBirth,
+    join_date: joinDate,
+    address_line_1: text(form, "address_line_1"),
+    city: text(form, "city"),
+    region: text(form, "region"),
+    country: text(form, "country"),
+    email_opt_in: form.get("email_opt_in") === "on",
+  };
+
+  // The branch is offered only when the church has more than one, so it changes only when sent.
+  if (form.has("branch_id")) {
+    const branchId = text(form, "branch_id");
+    if (branchId) {
+      const { data: branch } = await db
+        .from("branches")
+        .select("id")
+        .eq("id", branchId)
+        .eq("organization_id", profile.organizationId)
+        .maybeSingle();
+      if (!branch) backTo(back, { error: "Choose one of this church's branches." });
+    }
+    changes.branch_id = branchId;
+  }
+
+  const { data, error } = await db
+    .from("members")
+    .update(changes)
+    .eq("id", id)
+    .eq("organization_id", profile.organizationId)
+    .select("id")
+    .maybeSingle();
+  if (error || !data) backTo(back, { error: "Could not save these details. Reload the page and try again." });
+
+  // Which fields were sent, not their values: the audit log is not a second copy of personal data.
+  await audit(db, profile, "member.update", "member", id, { fields: Object.keys(changes) });
+  revalidatePath(HREF);
+  revalidatePath(`${HREF}/${id}`);
+  redirect(`${HREF}/${id}?notice=${encodeURIComponent("Details saved")}`);
+}
+
 export async function updateMemberStatus(form: FormData) {
   const { profile, db } = await actionContext(HREF, can.manageMembers);
   const id = text(form, "id");

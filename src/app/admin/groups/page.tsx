@@ -6,7 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { can } from "@/lib/permissions";
 import { firstParam } from "@/lib/format";
 import { createGroup, removeFromGroup } from "./actions";
-import { Badge, Card, EmptyState, Field, Flash, PageHeader, SelectField, SubmitButton } from "@/components/admin/ui";
+import { GroupFields } from "./GroupFields";
+import { Badge, Card, EmptyState, Flash, PageHeader, SubmitButton } from "@/components/admin/ui";
 
 export const metadata: Metadata = { title: "Groups" };
 
@@ -61,6 +62,14 @@ export default async function GroupsPage({
   ]);
 
   const list = groups ?? [];
+  const { data: closed } = canManage
+    ? await db
+        .from("groups")
+        .select("id, name")
+        .eq("organization_id", profile.organizationId)
+        .eq("is_active", false)
+        .order("name")
+    : { data: [] as { id: string; name: string }[] };
 
   return (
     <>
@@ -122,7 +131,15 @@ export default async function GroupsPage({
                   <section key={g.id} className="flex flex-col rounded-xl border border-border bg-card p-5 shadow-sm">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h2 className="truncate text-base font-semibold text-foreground">{g.name}</h2>
+                        <h2 className="truncate text-base font-semibold text-foreground">
+                          {canManage ? (
+                            <Link href={`/admin/groups/${g.id}`} className="hover:text-accent-ink hover:underline">
+                              {g.name}
+                            </Link>
+                          ) : (
+                            g.name
+                          )}
+                        </h2>
                         {g.description && <p className="mt-0.5 line-clamp-2 text-sm text-muted">{g.description}</p>}
                       </div>
                       <Badge tone="neutral">{categoryLabels[g.category] ?? g.category.replace("_", " ")}</Badge>
@@ -178,35 +195,27 @@ export default async function GroupsPage({
               })}
             </div>
           )}
+
+          {(closed ?? []).length > 0 && (
+            <details className="mt-6 rounded-xl border border-border bg-card p-5 text-sm">
+              <summary className="cursor-pointer font-semibold text-foreground">Closed groups ({(closed ?? []).length})</summary>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {(closed ?? []).map((c) => (
+                  <li key={c.id}>
+                    <Link href={`/admin/groups/${c.id}`} className="rounded-lg border border-border px-3 py-1.5 text-muted hover:text-foreground">
+                      {c.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
 
         {canManage && (
           <Card title="New group" description="People join from their member profile.">
             <form action={createGroup} className="space-y-4">
-              <Field label="Name" name="name" required placeholder="Choir" />
-              <SelectField
-                label="Type"
-                name="category"
-                defaultValue="cell"
-                options={[
-                  { value: "department", label: "Department" },
-                  { value: "ministry", label: "Ministry" },
-                  { value: "cell", label: "Cell or small group" },
-                  { value: "team", label: "Service team" },
-                ]}
-              />
-              <Field label="Description" name="description" />
-              <SelectField
-                label="Leader"
-                name="leader_member_id"
-                placeholder="Assign later"
-                options={(people ?? []).map((p) => ({ value: p.id, label: `${p.first_name} ${p.last_name}` }))}
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Meeting day" name="meeting_day" placeholder="Wednesday" />
-                <Field label="Time" name="meeting_time" placeholder="6:00 PM" />
-              </div>
-              <Field label="Location" name="location" />
+              <GroupFields people={people ?? []} />
               <SubmitButton>
                 <Plus className="h-4 w-4" aria-hidden />
                 Create group
